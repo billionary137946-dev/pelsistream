@@ -41,6 +41,7 @@ export function AltaUsuario({
     if (!alias.trim()) return "Escribe el nombre.";
     if (!pais) return "Selecciona el país.";
     if (celular.length !== 10) return "El celular debe tener 10 dígitos.";
+    if (/^[01]/.test(celular)) return "Revisa el celular: no puede empezar en 0 ni en 1.";
     if (!negocio) return "Selecciona el negocio.";
     if (esCliente && (!saldo || saldoNum <= 0)) return "Pon el saldo inicial.";
     if (esCliente && saldoNum > LIMITES.saldoInicialMax) return `El máximo es ${pesos(LIMITES.saldoInicialMax)}.`;

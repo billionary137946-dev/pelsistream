@@ -33,6 +33,9 @@ export function textoOpcional(valor: unknown, campo: string, max: number): strin
 export function celular(valor: unknown): string {
   const digitos = String(valor ?? "").replace(/[\s-]/g, "");
   if (!/^\d{10}$/.test(digitos)) throw new ErrorHttp(400, "El celular debe tener exactamente 10 dígitos.");
+  // Ningún celular real de México ni de EE. UU./Canadá empieza en 0 o 1 (2026-11-30: "peli" tenía 1…; WhatsApp
+  // abría un número que no existe). El login no usa esta regla, para no dejar fuera cuentas viejas.
+  if (!/^[2-9]/.test(digitos)) throw new ErrorHttp(400, "Ese número no existe: un celular de México o EE. UU. no empieza en 0 ni en 1.");
   return digitos;
 }
 

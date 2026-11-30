@@ -56,7 +56,10 @@ export function CampoCelular({
           className="campo min-w-0 tabular-nums"
         />
       </div>
-      {celular.length > 0 && faltan > 0 && (
+      {/^[01]/.test(celular) && (
+        <p className="mt-1 text-[11px] text-red-300">Revisa el número: un celular de México o EE. UU. no empieza en 0 ni en 1.</p>
+      )}
+      {celular.length > 0 && faltan > 0 && !/^[01]/.test(celular) && (
         <p className="mt-1 text-[11px] text-amber-200/80">
           Faltan {faltan} dígito{faltan === 1 ? "" : "s"}.
         </p>
