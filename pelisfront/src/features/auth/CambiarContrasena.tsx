@@ -51,8 +51,9 @@ export function CambiarContrasena() {
     if (nueva === actual) return setError("La nueva debe ser distinta a la actual.");
     setCargando(true);
     try {
-      await api.post("/auth/cambiar-contrasena", { actual, nueva });
-      guardarSesion({ ...sesion!, debe_cambiar_contrasena: false });
+      const r = await api.post<{ token: string }>("/auth/cambiar-contrasena", { actual, nueva });
+      // La contraseña cambió: las otras sesiones se cerraron y esta sigue con su sesión nueva.
+      guardarSesion({ ...sesion!, token: r.token, debe_cambiar_contrasena: false });
       setListo(true);
       setTimeout(() => router.replace(rutaDeInicio(sesion!.rol)), 1400);
     } catch (err) {

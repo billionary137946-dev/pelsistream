@@ -34,7 +34,8 @@ export async function POST(request: NextRequest) {
       update usuarios set
         contrasena_hash = ${await hashearContrasena(temporal)},
         debe_cambiar_contrasena = true,
-        solicitud_contrasena = null
+        solicitud_contrasena = null,
+        sesion_version = sesion_version + 1
       where celular = ${celular}
       returning alias, pais
     `;

@@ -27,14 +27,16 @@ export function contrasenaTemporal(): string {
 export interface PayloadToken {
   sub: string; // celular
   rol: string;
+  /** Versión de sesión del usuario al crear el token (sube al cambiar la contraseña). Tokens viejos sin ella = 0. */
+  ver: number;
 }
 
 // El token de sesión solo identifica QUIÉN es (celular) y con qué rol
 // inició sesión. El rol y el estatus se revalidan contra la base de datos
 // en cada request protegido (ver obtenerSesionActual en lib/server/auth.ts)
 // -- el token nunca es la única fuente de verdad.
-export async function crearToken(celular: string, rol: string): Promise<string> {
-  return new SignJWT({ rol })
+export async function crearToken(celular: string, rol: string, version: number): Promise<string> {
+  return new SignJWT({ rol, ver: version })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(celular)
     .setExpirationTime(`${JWT_HORAS_EXPIRACION}h`)
@@ -45,7 +47,7 @@ export async function leerToken(token: string): Promise<PayloadToken | null> {
   try {
     const { payload } = await jwtVerify(token, JWT_SECRETO);
     if (typeof payload.sub !== "string" || typeof payload.rol !== "string") return null;
-    return { sub: payload.sub, rol: payload.rol };
+    return { sub: payload.sub, rol: payload.rol, ver: typeof payload.ver === "number" ? payload.ver : 0 };
   } catch {
     return null;
   }

@@ -27,6 +27,7 @@ import { pesos } from "@/shared/lib/formato";
 import { InstalarApp } from "@/shared/ui/InstalarApp";
 import { Recorrido } from "@/shared/guia/Recorrido";
 import { ListaClientes } from "@/features/operador/ListaClientes";
+import { SolicitudesClientes } from "@/features/operador/SolicitudesClientes";
 import { ModalTalon } from "@/features/talon/ModalTalon";
 import {
   claseEstadoTalon,
@@ -1314,6 +1315,7 @@ export default function PanelOperador() {
           </div>
         )}
 
+        {tab === "clientes" && <SolicitudesClientes onError={(texto) => setMensaje({ tipo: "error", texto })} />}
         {tab === "clientes" && (
           <ListaClientes
             clientes={clientes}

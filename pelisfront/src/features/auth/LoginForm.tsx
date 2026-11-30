@@ -12,11 +12,14 @@ import { guardarSesion, leerSesion, rutaDeInicio, type DatosSesion } from "@/sha
 import { FondoAuth } from "@/shared/ui/FondoAuth";
 import { InstalarApp } from "@/shared/ui/InstalarApp";
 import { LogoPeli } from "@/shared/ui/LogoPeli";
-import { LIMITES, limpiarCelular, soloDigitos } from "@/shared/lib/inputs";
+import { LIMITES } from "@/shared/lib/inputs";
+import { CampoCelular } from "@/shared/ui/CampoCelular";
+import type { Pais } from "@/shared/lib/whatsapp";
 
 export function LoginForm() {
   const router = useRouter();
   const [celular, setCelular] = useState("");
+  const [pais, setPais] = useState<Pais | "">("");
   const [contrasena, setContrasena] = useState("");
   const [mostrarContrasena, setMostrarContrasena] = useState(false);
   const [cargando, setCargando] = useState(false);
@@ -76,17 +79,15 @@ export function LoginForm() {
         >
           <div>
             <label className="block text-xs text-white/50 mb-1.5 font-bold">Celular</label>
-            <input
-              type="tel"
-              inputMode="numeric"
-              required
+            {/* Mismo campo que en el alta y el registro. Para entrar bastan los 10 dígitos (el país es opcional aquí). */}
+            <CampoCelular
+              pais={pais}
+              celular={celular}
+              onCambiar={(p, c) => {
+                setPais(p);
+                setCelular(c);
+              }}
               autoFocus
-              autoComplete="username"
-              value={celular}
-              onChange={(e) => setCelular(limpiarCelular(e.target.value))}
-              onKeyDown={soloDigitos}
-              placeholder="10 dígitos"
-              className="w-full py-3 px-4 bg-white/[.06] border-2 border-border/80 rounded-[clamp(11px,3vw,14px)] font-bold outline-none transition-colors placeholder:text-white/25 placeholder:font-normal focus:border-gold focus:bg-gold/5 focus:ring-4 focus:ring-gold/10"
             />
           </div>
 

@@ -7,13 +7,12 @@ import Link from "next/link";
 import { api, ErrorApi } from "@/shared/lib/api";
 import { FondoAuth } from "@/shared/ui/FondoAuth";
 import { LogoPeli } from "@/shared/ui/LogoPeli";
-import { limpiarCelular } from "@/shared/lib/inputs";
-
-const CLASE_CAMPO =
-  "w-full py-3 px-4 bg-white/[.06] border-2 border-border/80 rounded-[clamp(11px,3vw,14px)] font-bold outline-none transition-colors placeholder:text-white/25 placeholder:font-normal focus:border-gold focus:bg-gold/5 focus:ring-4 focus:ring-gold/10";
+import { CampoCelular } from "@/shared/ui/CampoCelular";
+import type { Pais } from "@/shared/lib/whatsapp";
 
 export function OlvideContrasena() {
   const [celular, setCelular] = useState("");
+  const [pais, setPais] = useState<Pais | "">("");
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [listo, setListo] = useState<string | null>(null);
@@ -55,32 +54,27 @@ export function OlvideContrasena() {
           ) : (
             <form onSubmit={enviar} className="flex flex-col gap-4">
               <p className="text-sm text-white/60">
-                Escribe tu celular. El administrador verá tu solicitud y te dará una contraseña temporal (por ejemplo,
-                por WhatsApp).
+                Escribe tu celular. Te mandaremos por WhatsApp un link para crear tu contraseña nueva.
               </p>
-              <label className="block">
+              <div>
                 <span className="block text-xs text-white/50 mb-1.5 font-bold">Celular</span>
-                <input
-                  type="tel"
-                  inputMode="numeric"
-                  required
+                <CampoCelular
+                  pais={pais}
+                  celular={celular}
+                  onCambiar={(p, c) => {
+                    setPais(p);
+                    setCelular(c);
+                  }}
                   autoFocus
-                  autoComplete="username"
-                  pattern="\d{10}"
-                  title="10 dígitos"
-                  value={celular}
-                  onChange={(e) => setCelular(limpiarCelular(e.target.value))}
-                  placeholder="10 dígitos"
-                  className={CLASE_CAMPO}
                 />
-              </label>
+              </div>
               {error && <p className="text-sm text-red-300">{error}</p>}
               <button
                 type="submit"
                 disabled={cargando || celular.length !== 10}
                 className="w-full flex items-center justify-center gap-2 py-[clamp(.8rem,2.5vw,1.1rem)] bg-gradient-to-br from-gold to-gold-2 text-navy rounded-[clamp(12px,3vw,16px)] font-black tracking-wide sombra-dorada transition-all active:scale-[.98] disabled:opacity-60"
               >
-                {cargando ? <span className="spinner" /> : "Pedir contraseña temporal"}
+                {cargando ? <span className="spinner" /> : "Pedir link por WhatsApp"}
               </button>
             </form>
           )}

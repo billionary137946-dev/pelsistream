@@ -10,7 +10,9 @@ import { FondoAuth } from "@/shared/ui/FondoAuth";
 import { InstalarApp } from "@/shared/ui/InstalarApp";
 import { LogoPeli } from "@/shared/ui/LogoPeli";
 import { Campo } from "@/shared/ui/Campo";
-import { LIMITES, limpiarCelular, limpiarTexto, soloDigitos } from "@/shared/lib/inputs";
+import { LIMITES, limpiarTexto } from "@/shared/lib/inputs";
+import { CampoCelular } from "@/shared/ui/CampoCelular";
+import type { Pais } from "@/shared/lib/whatsapp";
 import { CampoContrasenaNueva } from "@/shared/ui/CampoContrasenaNueva";
 
 function FormularioRegistro() {
@@ -21,6 +23,7 @@ function FormularioRegistro() {
 
   const [alias, setAlias] = useState("");
   const [celular, setCelular] = useState("");
+  const [pais, setPais] = useState<Pais | "">("");
   const [contrasena, setContrasena] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,9 +41,11 @@ function FormularioRegistro() {
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
     setError(null);
+    if (!pais) return setError("Selecciona el país de tu celular.");
+    if (celular.length !== 10) return setError("Escribe los 10 dígitos de tu celular.");
     setEnviando(true);
     try {
-      await api.post("/registro-publico", { negocio_id: negocioId, alias, celular, contrasena });
+      await api.post("/registro-publico", { negocio_id: negocioId, alias, pais, celular, contrasena });
       setExito(true);
     } catch (e) {
       setError(e instanceof ErrorApi ? e.message : "No se pudo completar el registro.");
@@ -94,20 +99,14 @@ function FormularioRegistro() {
                   className="w-full py-3 px-4 bg-white/[.06] border-2 border-border/80 rounded-[clamp(11px,3vw,14px)] font-bold outline-none placeholder:text-white/25 placeholder:font-normal focus:border-gold focus:bg-gold/5"
                 />
               </Campo>
-              <Campo etiqueta="Celular" ayuda="Con esto vas a iniciar sesión, como usuario.">
-                <input
-                  type="tel"
-                  inputMode="numeric"
-                  required
-                  autoComplete="tel-national"
-                  minLength={LIMITES.celular}
-                  pattern="\d{10}"
-                  title="10 dígitos, solo números"
-                  value={celular}
-                  onChange={(e) => setCelular(limpiarCelular(e.target.value))}
-                  onKeyDown={soloDigitos}
-                  placeholder="10 dígitos"
-                  className="w-full py-3 px-4 bg-white/[.06] border-2 border-border/80 rounded-[clamp(11px,3vw,14px)] font-bold outline-none placeholder:text-white/25 placeholder:font-normal focus:border-gold focus:bg-gold/5"
+              <Campo etiqueta="Celular" ayuda="Con esto vas a iniciar sesión. El país es para avisarte por WhatsApp.">
+                <CampoCelular
+                  pais={pais}
+                  celular={celular}
+                  onCambiar={(p, c) => {
+                    setPais(p);
+                    setCelular(c);
+                  }}
                 />
               </Campo>
               <Campo etiqueta="Contraseña">

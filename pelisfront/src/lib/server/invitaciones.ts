@@ -53,7 +53,8 @@ export async function canjearInvitacion(token: string, celular: string, contrase
     await tx`update invitaciones set usada_en = now() where id = ${vigente.id}`;
     await tx`
       update usuarios
-      set contrasena_hash = ${nuevoHash}, debe_cambiar_contrasena = false, solicitud_contrasena = null
+      set contrasena_hash = ${nuevoHash}, debe_cambiar_contrasena = false, solicitud_contrasena = null,
+          sesion_version = sesion_version + 1
       where celular = ${celular}
     `;
   });

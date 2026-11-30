@@ -18,12 +18,13 @@ export interface FilaUsuario {
   negocio_id: string | null;
   estatus: string;
   debe_cambiar_contrasena: boolean;
+  sesion_version: number;
 }
 
 export async function filaUsuario(celular: string): Promise<FilaUsuario | null> {
   const filas = await sql<FilaUsuario[]>`
     select celular, contrasena_hash, rol, alias, saldo, limite_credito, negocio_id, estatus,
-      debe_cambiar_contrasena
+      debe_cambiar_contrasena, sesion_version
     from usuarios where celular = ${celular}
   `;
   return filas[0] ?? null;
@@ -54,6 +55,10 @@ export async function obtenerSesionActual(
   const usuario = await filaUsuario(payload.sub);
   if (!usuario || usuario.estatus === "inactivo") {
     throw new ErrorHttp(401, "Usuario inactivo o no encontrado.");
+  }
+  // La contraseña cambió después de crear esta sesión: se cierra (las demás sesiones de esa cuenta también).
+  if (payload.ver !== usuario.sesion_version) {
+    throw new ErrorHttp(401, "Tu contraseña cambió: vuelve a iniciar sesión.");
   }
   if (usuario.debe_cambiar_contrasena && !permitirTemporal) {
     throw new ErrorHttp(ESTADO_CAMBIAR_CONTRASENA, "Primero pon tu nueva contraseña.");

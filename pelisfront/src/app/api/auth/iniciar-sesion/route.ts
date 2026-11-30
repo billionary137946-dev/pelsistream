@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const token = await crearToken(usuario.celular, usuario.rol);
+    const token = await crearToken(usuario.celular, usuario.rol, usuario.sesion_version);
     return NextResponse.json({
       token,
       celular: usuario.celular,

@@ -121,6 +121,7 @@ export async function editarUsuario(celular: string, datos: DatosEditarUsuario, 
         negocio_id = ${negocioId},
         estatus = ${estatus},
         contrasena_hash = coalesce(${contrasenaHash}, contrasena_hash),
+        sesion_version = sesion_version + (case when ${contrasenaHash}::text is null then 0 else 1 end),
         saldo = coalesce(${saldo}, saldo),
         limite_credito = coalesce(${limiteCredito}, limite_credito)
       where celular = ${celular}

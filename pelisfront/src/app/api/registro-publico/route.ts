@@ -20,6 +20,7 @@ export async function POST(request: NextRequest) {
     const negocioId = V.texto(datos.negocio_id, "El negocio", { max: V.LIMITES.nombreNegocio });
     const alias = V.texto(datos.alias, "El alias", { max: V.LIMITES.alias });
     const celular = V.celular(datos.celular);
+    const pais = V.pais(datos.pais);
     const contrasena = V.contrasenaNueva(datos.contrasena);
 
     const [negocio] = await sql`
@@ -38,8 +39,8 @@ export async function POST(request: NextRequest) {
     }
 
     await sql`
-      insert into usuarios (celular, contrasena_hash, rol, alias, saldo, limite_credito, negocio_id, estatus)
-      values (${celular}, ${await hashearContrasena(contrasena)}, 'cliente', ${alias}, 0, 0, ${negocio.nombre}, 'pendiente')
+      insert into usuarios (celular, contrasena_hash, rol, alias, saldo, limite_credito, negocio_id, estatus, pais)
+      values (${celular}, ${await hashearContrasena(contrasena)}, 'cliente', ${alias}, 0, 0, ${negocio.nombre}, 'pendiente', ${pais})
     `;
 
     return NextResponse.json({ ok: true }, { status: 201 });

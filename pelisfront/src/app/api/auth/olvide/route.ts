@@ -8,7 +8,7 @@ import * as V from "@/lib/server/validar";
 import { ipDe, registrarIntento, REGLAS, revisarLimite } from "@/lib/server/intentos";
 import { limpiarCelular } from "@/shared/lib/inputs";
 
-const MENSAJE_OLVIDE = "Listo. Si el número tiene cuenta, el administrador recibirá tu solicitud y te dará una contraseña temporal.";
+const MENSAJE_OLVIDE = "Listo. Si el número tiene cuenta, el administrador recibirá tu solicitud y te mandará por WhatsApp un link para crear tu contraseña nueva.";
 
 export async function POST(request: NextRequest) {
   return manejarRuta(async () => {

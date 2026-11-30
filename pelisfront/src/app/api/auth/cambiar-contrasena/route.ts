@@ -3,7 +3,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@/lib/server/db";
 import { ErrorHttp, manejarRuta, obtenerSesionActual } from "@/lib/server/auth";
-import { hashearContrasena, verificarContrasena } from "@/lib/server/seguridad";
+import { crearToken, hashearContrasena, verificarContrasena } from "@/lib/server/seguridad";
 import * as V from "@/lib/server/validar";
 
 export async function POST(request: NextRequest) {
@@ -18,13 +18,17 @@ export async function POST(request: NextRequest) {
     }
     if (nueva === actual) throw new ErrorHttp(400, "La nueva contraseña debe ser distinta a la actual.");
 
-    await sql`
+    // Sube la versión de sesión: las demás sesiones de esta cuenta se cierran. A quien la cambió se le da una nueva.
+    const [fila] = await sql`
       update usuarios set
         contrasena_hash = ${await hashearContrasena(nueva)},
         debe_cambiar_contrasena = false,
-        solicitud_contrasena = null
+        solicitud_contrasena = null,
+        sesion_version = sesion_version + 1
       where celular = ${usuario.celular}
+      returning sesion_version
     `;
-    return NextResponse.json({ ok: true });
+    const token = await crearToken(usuario.celular, usuario.rol, Number(fila.sesion_version));
+    return NextResponse.json({ ok: true, token });
   });
 }
