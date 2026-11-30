@@ -1,13 +1,13 @@
 "use client";
 
-// "Hay una versión nueva · Actualizar" (copiado de HGC). Al abrir, cada 5 minutos y cada vez que la app vuelve a la
+// "Hay una versión nueva · Actualizar" (copiado de HGC). Al abrir, cada 2 minutos y cada vez que la app vuelve a la
 // pantalla, pregunta a /api/version qué versión está publicada. Si es distinta a la que se cargó, aparece
 // la barra; al tocar se recarga con lo nuevo. En local (versión "dev") no hace nada.
 // Importa en la app instalada: sin esto, el celular se queda con la versión vieja hasta cerrarla por completo.
 import { useEffect, useState } from "react";
 
 const CARGADA = process.env.NEXT_PUBLIC_VERSION ?? "dev";
-const CADA = 5 * 60_000;
+const CADA = 2 * 60_000;
 
 export function AvisoActualizar() {
   const [hayNueva, setHayNueva] = useState(false);

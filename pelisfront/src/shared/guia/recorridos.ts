@@ -220,7 +220,7 @@ export const RECORRIDOS: Record<Pantalla, PasoRecorrido[]> = {
     {
       objetivo: '[data-guia="op-r-empate"]',
       titulo: "Empate",
-      texto: "A todos se les regresa su apuesta completa, sin corretaje.",
+      texto: "Si murieron los dos gallos al mismo tiempo: a todos se les regresa su apuesta completa, sin corretaje.",
     },
     {
       objetivo: '[data-guia="op-r-cancelada"]',
@@ -248,7 +248,7 @@ export const RECORRIDOS: Record<Pantalla, PasoRecorrido[]> = {
       objetivo: '[data-guia="op-e-guardar"]',
       titulo: "Guarda",
       texto: "El saldo del cliente se ajusta solo con la diferencia.",
-      consejo: "Solo se pueden editar apuestas pendientes (de peleas que no se han cerrado).",
+      consejo: "También puedes corregir apuestas ya cerradas: el saldo del cliente se ajusta con la diferencia.",
     },
   ],
   operadorClientes: [
@@ -283,8 +283,8 @@ export const RECORRIDOS: Record<Pantalla, PasoRecorrido[]> = {
   operadorHistorial: [
     {
       objetivo: '[data-guia="op-filtros"]',
-      titulo: "Filtra",
-      texto: "Todas tus jugadas o solo las pendientes (las que aún no se cierran).",
+      titulo: "Filtra u ordena",
+      texto: "Elige los talones por cómo se cerraron: rojo, verde, empate (murieron los dos gallos) o cancelada, o solo los que faltan de cerrar; también puedes ordenarlos por más o menos saldo.",
     },
     {
       objetivo: '[data-guia="op-actualizar"]',
@@ -293,13 +293,13 @@ export const RECORRIDOS: Record<Pantalla, PasoRecorrido[]> = {
     },
     {
       objetivo: '[data-guia="op-historial"]',
-      titulo: "Tu historial",
-      texto: "Cada apuesta con su color, monto, fecha y resultado.",
+      titulo: "Tus talones",
+      texto: "Cada tarjeta es un talón completo: cuántos jugadores tiene, el total y el resultado del cierre con lo que había en rojo y en verde.",
     },
     {
       objetivo: '[data-guia="op-editar"]',
-      titulo: "Editar una pendiente",
-      texto: "Corrige monto o color antes de cerrar la pelea; el saldo del cliente se ajusta solo.",
+      titulo: "Abre un talón",
+      texto: "Toca cualquier talón para ver a todos sus clientes con su monto y color. Ahí puedes corregir montos, cambiar el color, renombrar el talón o anularlo.",
     },
     {
       objetivo: '[data-guia="menu"]',
