@@ -61,7 +61,6 @@ interface Jugada {
   color: string;
   monto: number;
   resultado: string;
-  neto: number | null;
   fecha: string;
 }
 
@@ -1662,7 +1661,7 @@ function ModalResultado({
                     </p>
                     <p className="text-white/40 text-xs mb-3">
                       {esNeutro
-                        ? "Se le devuelve su apuesta íntegra a todos, sin corretaje."
+                        ? "Se le devuelve su apuesta completa a todos."
                         : `${filas.length} apostador${filas.length !== 1 ? "es" : ""} ganó${filas.length !== 1 ? "aron" : ""}`}
                     </p>
                   </div>

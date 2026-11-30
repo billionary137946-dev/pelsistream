@@ -49,7 +49,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
       let ganadores = 0;
       let perdedores = 0;
-      let totalCorretaje = 0;
 
       for (const apuesta of pendientes) {
         const color = String(apuesta.color).toLowerCase();
@@ -72,12 +71,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           filaResultado = gano ? "ganada" : "perdida";
           ({ corretaje, neto, saldoDelta } = cierre(gano ? "ganada" : "perdida", monto, corretajePct));
           movTipo = gano ? "ganancia" : "perdida";
-          if (gano) {
-            totalCorretaje += corretaje;
-            ganadores++;
-          } else {
-            perdedores++;
-          }
+          if (gano) ganadores++;
+          else perdedores++;
         }
 
         await tx`
@@ -97,7 +92,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         }
       }
 
-      return { ok: true, ganadores, perdedores, corretaje: totalCorretaje };
+      // El corretaje (ganancia del negocio) solo lo ve el admin: no va en la respuesta al operador.
+      return { ok: true, ganadores, perdedores };
     });
 
     return NextResponse.json(salida);

@@ -27,7 +27,6 @@ export interface ApuestaCliente {
   color: string;
   monto: number;
   resultado: string;
-  neto: number | null;
   fecha: string;
 }
 
