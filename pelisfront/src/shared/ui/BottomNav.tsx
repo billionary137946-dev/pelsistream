@@ -37,7 +37,8 @@ export function BottomNav({
             }`}
           >
             <span className={`transition-transform ${esActivo ? "scale-110" : ""}`}>{item.icono}</span>
-            {item.etiqueta}
+            {/* Con 5 pestañas en 320 px cada botón mide ~64 px: letra un poco menor y recorte, nunca se desborda. */}
+            <span className="max-w-full truncate px-0.5 text-[10.5px] min-[360px]:text-xs">{item.etiqueta}</span>
           </button>
         );
       })}

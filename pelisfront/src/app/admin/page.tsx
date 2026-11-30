@@ -27,6 +27,7 @@ import { Campo } from "@/shared/ui/Campo";
 import { Toast, type DatosToast } from "@/shared/ui/Toast";
 import { InstalarApp } from "@/shared/ui/InstalarApp";
 import { SolicitudesContrasena } from "@/features/admin/SolicitudesContrasena";
+import { TalonesAdmin } from "@/features/talon/TalonesAdmin";
 import { CampoContrasenaNueva } from "@/shared/ui/CampoContrasenaNueva";
 
 interface Resumen {
@@ -66,7 +67,7 @@ interface ResumenNegocio {
   volumen: number;
   corretaje: number;
 }
-type Pestana = "inicio" | "negocios" | "operadores" | "clientes";
+type Pestana = "inicio" | "negocios" | "talones" | "operadores" | "clientes";
 
 export default function PanelAdmin() {
   const { sesion, cargando } = useSesion("admin");
@@ -122,6 +123,11 @@ export default function PanelAdmin() {
   // mensaje de error PISABA el "creado con éxito" que el usuario acababa de
   // ver, aunque la acción sí hubiera funcionado (confirmado: el backend
   // devolvía 201, pero la pantalla igual decía "No se pudo crear.").
+  // Después de corregir un talón: recarga saldos y resumen sin pisar el mensaje de éxito.
+  function recargarSilencioso() {
+    void cargarTodo(true);
+  }
+
   async function cargarTodo(silencioso = false) {
     // allSettled en vez de Promise.all: si UNA sola de las 4 llamadas falla
     // (ej. un hipo de red pasajero), antes se cancelaban las otras 3 y el
@@ -317,6 +323,7 @@ export default function PanelAdmin() {
             items={[
               { id: "inicio", etiqueta: "Inicio", icono: <span>🏠</span> },
               { id: "negocios", etiqueta: "Negocios", icono: <span>🏪</span> },
+              { id: "talones", etiqueta: "Talones", icono: <span>🎟️</span> },
               { id: "operadores", etiqueta: "Operadores", icono: <span>🧑‍💼</span> },
               { id: "clientes", etiqueta: "Clientes", icono: <span>👥</span> },
             ]}
@@ -397,6 +404,14 @@ export default function PanelAdmin() {
               />
             </div>
           )
+        )}
+
+        {pestana === "talones" && (
+          <TalonesAdmin
+            negocios={negocios.map((n) => n.nombre)}
+            onMensaje={setToast}
+            onCambio={recargarSilencioso}
+          />
         )}
 
         {pestana === "clientes" && (
