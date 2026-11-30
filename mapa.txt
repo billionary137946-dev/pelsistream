@@ -35,11 +35,11 @@ Hecho hoy (30-nov), publicado:
   · Al cambiar la contraseña se cierran las otras sesiones (sesion_version); quien la cambia sigue dentro (8/8).
   · Campo "País + número" también en login, registro y olvidé. El operador ve las solicitudes de contraseña de
     sus clientes (pestaña Clientes) y les manda el link.
+  · Notificaciones push (tabla suscripciones_push, lib/server/push.ts, shared/ui/ActivarNotificaciones).
 Siguiente:
-  1. Notificaciones push después del login (cliente: pelea cerrada/saldo; admin y operador: solicitudes)
-  2. Talón en 2 columnas que cuadre, momios (parejo/A80/D80), todo resultado "por validar", corretaje por pelea
+  1. Talón en 2 columnas que cuadre, momios (parejo/A80/D80), todo resultado "por validar", corretaje por pelea
      con solicitud al admin, ticket claro del cliente. FALTA que el cliente confirme A/80, otros momios y la llave.
-  3. Menos carga al servidor: caché en el celular + push en vez de preguntar el saldo cada 5 s
+  2. Menos carga al servidor: caché en el celular + push en vez de preguntar el saldo cada 5 s
 No se hará: base de datos de pruebas (decisión del dueño, 2026-11-30): en local NO mover dinero.
 
 == SEMÁFORO ==
@@ -49,7 +49,9 @@ No se hará: base de datos de pruebas (decisión del dueño, 2026-11-30): en loc
 🟢 Operador: 5 jugadas a la vez, apuestas, quinielas, cerrar, talones, editar/anular pendientes, mandar acceso
 🟢 Cliente: saldo e historial
 🟢 Pagos con pruebas · PWA instalable obligatoria con guía animada · seguridad de encabezados y de Supabase
-🟡 Notificaciones push: falta construirlas
+🟢 Notificaciones push: "Activa las notificaciones" tras entrar (app instalada); cliente al cerrar su pelea,
+   admin/operadores cuando piden contraseña. Llaves VAPID solo en Vercel (en local no hay avisos)
+🟡 Avisos de saldo bajo: falta decidir a quién le llegan y el umbral
 
 == DÓNDE ESTÁ CADA COSA (pelisfront/src) ==
 Pagos (único cálculo)   lib/pagos.ts + pagos.test.ts
@@ -59,7 +61,7 @@ API                     app/api/**/route.ts · lógica de servidor en lib/server
 Pantallas               app/{login,registro,admin,operador,cliente}/page.tsx
 Talón                   features/talon/ (operador y admin)
 Piezas base             shared/ui/ · shared/lib/ · shared/guia/ (ayuda)
-Base de datos           supabase/migrations/ (9 aplicadas)
+Base de datos           supabase/migrations/ (10 aplicadas)
 Errores y decisiones    docs/ERRORES.md · docs/decisiones/
 Scripts de soporte      _local/ (fuera de git; tocan la BD real; nunca muestran celulares)
 Archivo viejo           Escritorio/pelisstream_archivo_2026-11-30 (v.2, LEAME, MAPA_GLOBAL, html de prueba)

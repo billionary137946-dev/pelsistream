@@ -283,6 +283,52 @@ button:active:not(:disabled),
 .animate-abre {
   animation: app-se-abre 1.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
+/* Campana de "Activa las notificaciones": suena (se mece) cada pocos segundos. */
+@keyframes campana {
+  0%,
+  60%,
+  100% {
+    transform: rotate(0);
+  }
+  65% {
+    transform: rotate(16deg);
+  }
+  72% {
+    transform: rotate(-14deg);
+  }
+  79% {
+    transform: rotate(10deg);
+  }
+  86% {
+    transform: rotate(-6deg);
+  }
+  93% {
+    transform: rotate(3deg);
+  }
+}
+.animate-campana {
+  animation: campana 2.6s ease-in-out infinite;
+  transform-origin: 50% 8%;
+}
+@keyframes aviso-baja {
+  0%,
+  15% {
+    opacity: 0;
+    transform: translateY(-120%);
+  }
+  30%,
+  85% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-120%);
+  }
+}
+.animate-aviso {
+  animation: aviso-baja 4.2s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
 @keyframes barra-avanza {
   from {
     transform: scaleX(0);
@@ -303,7 +349,9 @@ button:active:not(:disabled),
   .animate-hoja,
   .animate-cae,
   .animate-brillo,
-  .animate-abre {
+  .animate-abre,
+  .animate-campana,
+  .animate-aviso {
     animation: none;
   }
 }

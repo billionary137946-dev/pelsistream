@@ -25,6 +25,7 @@ import { Toast, type DatosToast } from "@/shared/ui/Toast";
 import { LIMITES, limpiarDigitos, limpiarTexto, soloDigitos } from "@/shared/lib/inputs";
 import { pesos } from "@/shared/lib/formato";
 import { InstalarApp } from "@/shared/ui/InstalarApp";
+import { ActivarNotificaciones } from "@/shared/ui/ActivarNotificaciones";
 import { Recorrido } from "@/shared/guia/Recorrido";
 import { ListaClientes } from "@/features/operador/ListaClientes";
 import { SolicitudesClientes } from "@/features/operador/SolicitudesClientes";
@@ -1470,6 +1471,8 @@ export default function PanelOperador() {
 
       {/* En el palenque se trabaja desde el celular: igual que HGC, en celular se pide instalarla. */}
       <InstalarApp nombre="PeliStreams" forma="pantalla" />
+      {/* Ya instalada y con sesión: activar avisos (obligatorio de pedir; ver shared/ui/ActivarNotificaciones). */}
+      <ActivarNotificaciones rol="operador" />
 
       {/* Ayuda guiada (como HGC): sale sola la primera vez en cada parte; el "?" del encabezado la repite. */}
       <Recorrido key={pantallaGuia} pantalla={pantallaGuia} />

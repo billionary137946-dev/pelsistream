@@ -14,6 +14,7 @@ import { BottomNav } from "@/shared/ui/BottomNav";
 import { Cargando } from "@/shared/ui/Cargando";
 import { Recorrido } from "@/shared/guia/Recorrido";
 import { InstalarApp } from "@/shared/ui/InstalarApp";
+import { ActivarNotificaciones } from "@/shared/ui/ActivarNotificaciones";
 import { claseResultado, fechaHora, pesos } from "@/shared/lib/formato";
 
 interface Jugada {
@@ -145,6 +146,8 @@ export function PanelCliente() {
       </PantallaApp>
       <Recorrido pantalla="cliente" />
       <InstalarApp nombre="PeliStreams" forma="pantalla" />
+      {/* Ya instalada y con sesión: activar avisos (obligatorio de pedir; ver shared/ui/ActivarNotificaciones). */}
+      <ActivarNotificaciones rol="cliente" />
     </div>
   );
 }

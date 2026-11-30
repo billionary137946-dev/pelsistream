@@ -25,6 +25,7 @@ import { BottomNav } from "@/shared/ui/BottomNav";
 import { Campo } from "@/shared/ui/Campo";
 import { Toast, type DatosToast } from "@/shared/ui/Toast";
 import { InstalarApp } from "@/shared/ui/InstalarApp";
+import { ActivarNotificaciones } from "@/shared/ui/ActivarNotificaciones";
 import { SolicitudesContrasena } from "@/features/admin/SolicitudesContrasena";
 import { TalonesAdmin } from "@/features/talon/TalonesAdmin";
 import { AltaUsuario } from "@/features/admin/AltaUsuario";
@@ -308,6 +309,8 @@ export default function PanelAdmin() {
       <Toast datos={toast} onCerrar={() => setToast(null)} />
       {/* Instalar la app es obligatorio para todos, también el admin y en computadora (decisión 2026-11-30). */}
       <InstalarApp nombre="PeliStreams" forma="pantalla" />
+      {/* Ya instalada y con sesión: activar avisos (obligatorio de pedir; ver shared/ui/ActivarNotificaciones). */}
+      <ActivarNotificaciones rol="admin" />
 
       {/* Celular: una columna. Tablet/PC: más ancho y las listas en 2-3 columnas. */}
       <main className="p-4 max-w-3xl lg:max-w-6xl mx-auto">

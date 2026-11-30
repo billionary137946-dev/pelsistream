@@ -3,11 +3,12 @@
 // las del negocio del operador) y acredita a los que acertaron.
 // rojo/verde → el que acertó recibe lo apostado + (monto − corretaje).
 // empate/cancelada → a TODOS se les regresa el monto íntegro, sin corretaje.
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { sql } from "@/lib/server/db";
 import { ErrorHttp, exigirRol, manejarRuta } from "@/lib/server/auth";
 import { corretajePctDe } from "@/lib/server/apuestas";
 import { cierre } from "@/lib/pagos";
+import { avisarSinFallar, avisosDeCierre } from "@/lib/server/push";
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ evento: string }> }) {
   return manejarRuta(async () => {
@@ -49,6 +50,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
       let ganadores = 0;
       let perdedores = 0;
+      // Para el aviso push: cuánto apostó y cuánto recibe cada cliente en esta pelea.
+      const porCliente = new Map<string, { delta: number; apostado: number }>();
 
       for (const apuesta of pendientes) {
         const color = String(apuesta.color).toLowerCase();
@@ -79,6 +82,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           update jugadas set resultado = ${filaResultado}, corretaje = ${corretaje}, neto = ${neto}
           where id = ${apuesta.id}
         `;
+        const previo = porCliente.get(apuesta.cliente_celular) ?? { delta: 0, apostado: 0 };
+        porCliente.set(apuesta.cliente_celular, { delta: previo.delta + saldoDelta, apostado: previo.apostado + monto });
 
         if (saldoDelta !== 0) {
           const [cliente] = await tx`select saldo from usuarios where celular = ${apuesta.cliente_celular} for update`;
@@ -93,9 +98,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       }
 
       // El corretaje (ganancia del negocio) solo lo ve el admin: no va en la respuesta al operador.
-      return { ok: true, ganadores, perdedores };
+      return { respuesta: { ok: true, ganadores, perdedores }, porCliente };
     });
 
-    return NextResponse.json(salida);
+    // Aviso a cada cliente DESPUÉS de responder (ya con el dinero guardado); si un aviso falla, no afecta el cierre.
+    after(() => Promise.all(avisosDeCierre(evento, resultado, salida.porCliente).map(([cel, aviso]) => avisarSinFallar([cel], aviso))));
+    return NextResponse.json(salida.respuesta);
   });
 }
