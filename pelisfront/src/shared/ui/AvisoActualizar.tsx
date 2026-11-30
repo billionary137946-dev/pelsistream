@@ -5,6 +5,7 @@
 // la barra; al tocar se recarga con lo nuevo. En local (versión "dev") no hace nada.
 // Importa en la app instalada: sin esto, el celular se queda con la versión vieja hasta cerrarla por completo.
 import { useEffect, useState } from "react";
+import { yaInstalada } from "@/shared/lib/pwa";
 
 const CARGADA = process.env.NEXT_PUBLIC_VERSION ?? "dev";
 const CADA = 2 * 60_000;
@@ -13,7 +14,9 @@ export function AvisoActualizar() {
   const [hayNueva, setHayNueva] = useState(false);
 
   useEffect(() => {
-    if (CARGADA === "dev") return;
+    // Solo en la app instalada: en el navegador cada recarga ya trae lo nuevo, y ahí está la pantalla de
+    // instalar (el aviso la tapaba en iPhone).
+    if (CARGADA === "dev" || !yaInstalada()) return;
     let vivo = true;
     const revisar = async () => {
       try {

@@ -19,6 +19,10 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: "#050d24",
     lang: "es-MX",
     categories: ["entertainment", "finance"],
+    // Permite preguntar desde el navegador "¿ya está instalada?" (navigator.getInstalledRelatedApps, Chrome/Edge):
+    // si sí, la pantalla de instalar dice "ábrela desde tu inicio" en vez de pedir instalarla otra vez.
+    related_applications: [{ platform: "webapp", url: "https://pelistreams.vercel.app/manifest.webmanifest" }],
+    prefer_related_applications: false,
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icons/icon-256.png", sizes: "256x256", type: "image/png", purpose: "any" },

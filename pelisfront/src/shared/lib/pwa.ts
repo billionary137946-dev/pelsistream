@@ -52,6 +52,19 @@ export const PASOS_MENU: Record<NavegadorAndroid, [string, string][]> = {
   ],
 };
 
+/** ¿La app ya está instalada en este dispositivo aunque ahora la abrieron en el navegador? Solo Chrome/Edge lo
+ *  saben (getInstalledRelatedApps + related_applications del manifest). iPhone/Safari/Firefox: siempre false. */
+export async function instaladaEnEsteDispositivo(): Promise<boolean> {
+  const nav = globalThis.navigator as Navigator & { getInstalledRelatedApps?: () => Promise<{ platform: string }[]> };
+  if (!nav?.getInstalledRelatedApps) return false;
+  try {
+    const apps = await nav.getInstalledRelatedApps();
+    return apps.some((a) => a.platform === "webapp");
+  } catch {
+    return false;
+  }
+}
+
 /** Navegador en COMPUTADORA (2026-11-30: la instalación también es obligatoria en PC). null = es celular.
  *  chromium = Chrome, Edge, Brave, Opera… (instalan con botón) · safari = Mac (Archivo → Agregar al Dock)
  *  · firefox = no instala apps: hay que abrirla en Chrome o Edge. */
