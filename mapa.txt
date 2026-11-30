@@ -21,12 +21,15 @@ Hecho hoy (30-nov), publicado:
     Saldos reales corregidos: +$110,500 a 9 clientes (movimiento "corrección pago ganador (error #18)").
   · Talones: los ven operador y admin. Corretaje solo lo ve el admin. Apuestas ya cerradas solo las corrige el admin.
   · Login: máximo 5 intentos por celular y 20 por IP cada 15 min; "olvidé" máximo 5 por hora.
+  · Talón como hoja de papel (rojo | verde, totales y si cuadra). Instalar la app: obligatorio para TODOS,
+    también admin y en computadora (Chrome/Edge botón, Safari Mac → Agregar al Dock, Firefox → abrir en Chrome/Edge).
   · Supabase: llaves públicas sin permisos. La app no se puede incrustar en otra página.
   · Pruebas de pagos (8). JEV: 96–100 %. Docs: solo este mapa (lo viejo, archivado en el Escritorio).
 Siguiente:
   1. Acceso de clientes: alta con país (+52/+1), saldo inicial $20,000 obligatorio (aviso >$100,000, máx $1,000,000),
      link por WhatsApp (admin crea; admin u operador mandan), validar número → contraseña → instalar app
-     (obligatorio para todos, con animación) → notificaciones push. Recuperar contraseña con link.
+     (ya obligatorio; falta la ANIMACIÓN de los pasos) → notificaciones push. Recuperar contraseña con link.
+     Mismo campo "Selecciona tu país + número" en login, registro, alta y olvidé.
   2. Revisar PWA y desbordes en 320/390/768/1280 px
   3. Talón en 2 columnas que cuadre, momios (parejo/A80/D80), todo resultado "por validar", corretaje por pelea
      con solicitud al admin, ticket claro del cliente. FALTA que el cliente confirme A/80, otros momios y la llave.
