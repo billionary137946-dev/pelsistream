@@ -12,7 +12,7 @@ import postgres from "postgres";
 // con nombres autogenerados. Dos sesiones distintas pueden compartir la
 // misma conexión física del pooler y chocar con el mismo nombre de
 // statement -- eso se manifestaba como errores intermitentes e
-// impredecibles (ver MAPA_GLOBAL.md, bug #3, encontrado en la versión
+// impredecibles (ver docs/ERRORES.md #3, encontrado en la versión
 // Python con psycopg: "DuplicatePreparedStatement"). Mismo fix aquí, del
 // lado de postgres.js.
 export const sql = postgres(process.env.DATABASE_URL!, {
