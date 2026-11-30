@@ -6,7 +6,7 @@ export async function GET(request: NextRequest) {
   return manejarRuta(async () => {
     const usuario = await exigirRol(request, "operador");
     const filas = await sql`
-      select j.id, j.tipo, j.evento, j.cliente_celular, u.alias, j.color,
+      select j.id, j.tipo, j.evento, j.cliente_celular, u.alias, j.color, j.equipo_rojo, j.equipo_verde,
         j.monto::float8, j.resultado,
         j.operador_celular, j.fecha::text
       from jugadas j join usuarios u on u.celular = j.cliente_celular

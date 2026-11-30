@@ -15,6 +15,26 @@ export interface ApuestaTalon {
   fecha: string;
   corretaje?: number | null;
   negocio_id?: string | null;
+  /** Nombre del partido de cada lado (opcional: se captura al abrir la jugada). */
+  equipo_rojo?: string | null;
+  equipo_verde?: string | null;
+}
+
+/** Suma de lo apostado por lado, sin las anuladas (no cuentan en el talón). */
+export function totalesPorLado(jugadas: ApuestaTalon[]) {
+  const vivas = jugadas.filter((j) => j.resultado !== "cancelada");
+  const suma = (c: "rojo" | "verde") => vivas.filter((j) => colorDe(j) === c).reduce((s, j) => s + j.monto, 0);
+  const rojo = suma("rojo");
+  const verde = suma("verde");
+  return { rojo, verde, diferencia: rojo - verde };
+}
+
+/** Nombre del partido de cada lado: el primero que lo tenga capturado. */
+export function partidos(jugadas: ApuestaTalon[]) {
+  return {
+    rojo: jugadas.find((j) => j.equipo_rojo)?.equipo_rojo ?? null,
+    verde: jugadas.find((j) => j.equipo_verde)?.equipo_verde ?? null,
+  };
 }
 
 export type DatosEdicion = { monto: number; color: "rojo" | "verde"; nombre: string; numJugada: string };

@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
     const crudo = request.nextUrl.searchParams.get("negocio");
     const negocio = crudo ? V.texto(crudo, "El negocio", { max: V.LIMITES.nombreNegocio }) : null;
     const filas = await sql`
-      select j.id, j.evento, j.cliente_celular, u.alias, u.negocio_id, j.color, j.monto::float8,
+      select j.id, j.evento, j.cliente_celular, u.alias, u.negocio_id, j.color, j.equipo_rojo, j.equipo_verde, j.monto::float8,
         j.corretaje::float8, j.resultado, j.fecha::text
       from jugadas j join usuarios u on u.celular = j.cliente_celular
       where j.tipo = 'Apuesta' ${negocio ? sql`and u.negocio_id = ${negocio}` : sql``}
