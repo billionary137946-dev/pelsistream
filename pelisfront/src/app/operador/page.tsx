@@ -23,6 +23,7 @@ import { PantallaApp } from "@/shared/ui/PantallaApp";
 import { Campo } from "@/shared/ui/Campo";
 import { Toast, type DatosToast } from "@/shared/ui/Toast";
 import { LIMITES, limpiarDigitos, limpiarTexto, soloDigitos } from "@/shared/lib/inputs";
+import { pesos } from "@/shared/lib/formato";
 import { InstalarApp } from "@/shared/ui/InstalarApp";
 import { Recorrido } from "@/shared/guia/Recorrido";
 import { ListaClientes } from "@/features/operador/ListaClientes";
@@ -56,6 +57,7 @@ interface Jugada {
   id: number;
   evento: string;
   cliente_celular: string;
+  alias: string;
   color: string;
   monto: number;
   resultado: string;
@@ -88,6 +90,21 @@ interface Slot {
 }
 
 const TIPOS_QUINIELA = ["Ventaja", "Quiniela", "Mano a mano", "Pares y nones"];
+
+// Filtros del Historial: por resultado del TALÓN completo (el color que
+// eligió el operador al cerrarlo) y también por saldo del talón (más o menos
+// dinero en juego). No se cuenta lo que hizo cada apuesta por separado.
+type FiltroHistorial = "todas" | EstadoTalon | "saldo-desc" | "saldo-asc";
+const FILTROS_HISTORIAL: { id: FiltroHistorial; etiqueta: string; estado?: EstadoTalon }[] = [
+  { id: "todas", etiqueta: "Todas" },
+  { id: "pendiente", etiqueta: "Por cerrar", estado: "pendiente" },
+  { id: "rojo", etiqueta: "Rojo", estado: "rojo" },
+  { id: "verde", etiqueta: "Verde", estado: "verde" },
+  { id: "empate", etiqueta: "Empates", estado: "empate" },
+  { id: "cancelada", etiqueta: "Canceladas", estado: "cancelada" },
+  { id: "saldo-desc", etiqueta: "Más saldo" },
+  { id: "saldo-asc", etiqueta: "Menos saldo" },
+];
 
 function slotVacio(): Slot {
   return {
@@ -183,8 +200,10 @@ export default function PanelOperador() {
   const [quinielaError, setQuinielaError] = useState("");
 
   const [historial, setHistorial] = useState<Jugada[]>([]);
-  const [filtroHistorial, setFiltroHistorial] = useState<"todas" | "pendientes">("todas");
+  const [filtroHistorial, setFiltroHistorial] = useState<FiltroHistorial>("todas");
   const [apuestaAEditar, setApuestaAEditar] = useState<Jugada | null>(null);
+  // Talón abierto en el modal (nombre del evento) o null si está cerrado.
+  const [talonAbierto, setTalonAbierto] = useState<string | null>(null);
 
   const slotActivoObj = slots[slotActivo];
   const quinielaEnSlot1 = slots[0].tipo === "Quiniela";
@@ -238,10 +257,12 @@ export default function PanelOperador() {
     try {
       const r = await api.get<{ jugadas: Jugada[] }>("/operador/historial");
       setHistorial(r.jugadas);
+      return r.jugadas;
     } catch (e) {
       if (!silencioso) {
         setMensaje({ tipo: "error", texto: e instanceof ErrorApi ? e.message : "No se pudo cargar el historial." });
       }
+      return null;
     }
   }
 
@@ -603,27 +624,152 @@ export default function PanelOperador() {
     }
   }
 
-  async function guardarEdicion(montoNuevo: number, colorNuevo: "rojo" | "verde") {
-    if (!apuestaAEditar) return;
+  // Guarda UNA apuesta concreta (la del modal individual o una fila del modal
+  // del talón). Devuelve true si quedó guardada, para que el que llama decida
+  // si cierra su modal.
+  async function actualizarApuesta(
+    apuesta: Jugada,
+    datos: {
+      monto: number;
+      color: "rojo" | "verde";
+      nombre: string;
+      numJugada: string;
+    },
+  ): Promise<boolean> {
     setEnviando(true);
     try {
-      await api.put(`/apuestas/${apuestaAEditar.id}`, { monto_nuevo: montoNuevo, color_nuevo: colorNuevo });
-      setApuestaAEditar(null);
-      await cargarHistorial(true);
-      setMensaje({ tipo: "ok", texto: "Apuesta actualizada." });
+      const eventoAnterior = apuesta.evento;
+      const evento = datos.numJugada ? `${datos.nombre} #${datos.numJugada}` : datos.nombre;
+      const r = await api.put<{ ajuste: number }>(`/apuestas/${apuesta.id}`, {
+        monto_nuevo: datos.monto,
+        color_nuevo: datos.color,
+        evento_nuevo: evento,
+        intento_id: generarIntentoId(), // si la red repite el envío, el servidor no ajusta dos veces
+      });
+      // Si esa jugada estaba abierta en un slot, que el slot muestre el
+      // nombre nuevo (si no, quedaría apuntando a un evento que ya no existe).
+      if (evento !== eventoAnterior) {
+        setSlots((prev) =>
+          prev.map((s) =>
+            s.tipo === "Apuesta" && s.iniciada && eventoDeSlot(s) === eventoAnterior
+              ? { ...s, nombre: datos.nombre, numJugada: datos.numJugada }
+              : s,
+          ),
+        );
+        // El modal del talón sigue abierto, ahora con el nombre nuevo.
+        setTalonAbierto((prev) => (prev === eventoAnterior ? evento : prev));
+      }
+      await Promise.all([cargarHistorial(true), cargarEventos(true), cargarClientes(true)]);
+      setMensaje({
+        tipo: "ok",
+        texto:
+          r.ajuste !== 0
+            ? `Apuesta actualizada. Saldo del cliente ajustado en ${r.ajuste > 0 ? "+" : "−"}$${Math.abs(r.ajuste).toLocaleString("es-MX")}.`
+            : "Apuesta actualizada.",
+      });
+      return true;
     } catch (e) {
       setMensaje({ tipo: "error", texto: e instanceof ErrorApi ? e.message : "No se pudo editar." });
+      return false;
     } finally {
       setEnviando(false);
     }
   }
 
-  const historialFiltrado = useMemo(
-    () => (filtroHistorial === "pendientes" ? historial.filter((j) => j.resultado === "") : historial),
-    [historial, filtroHistorial],
-  );
-  // Para la ayuda: el botón "Editar" de la primera apuesta pendiente se marca en el recorrido.
-  const idPrimeraPendiente = historialFiltrado.find((j) => j.resultado === "")?.id;
+  // Modal de una sola apuesta (pestaña Clientes / botón Editar del historial).
+  async function guardarEdicion(datos: {
+    monto: number;
+    color: "rojo" | "verde";
+    nombre: string;
+    numJugada: string;
+  }) {
+    if (!apuestaAEditar) return;
+    const guardada = await actualizarApuesta(apuestaAEditar, datos);
+    if (guardada) setApuestaAEditar(null);
+  }
+
+  // No se borra: queda como "cancelada" en el historial y se devuelve el
+  // dinero al cliente (si había ganado, también el corretaje de la casa).
+  async function anularApuesta(apuesta: Jugada) {
+    setEnviando(true);
+    try {
+      const eventoAnulado = apuesta.evento;
+      const r = await api.borrar<{ devuelto: number }>(`/apuestas/${apuesta.id}?intento_id=${generarIntentoId()}`);
+      if (apuestaAEditar?.id === apuesta.id) setApuestaAEditar(null);
+      const jugadas = await cargarHistorial(true);
+      await Promise.all([cargarEventos(true), cargarClientes(true)]);
+      // Si esa jugada ya no tiene apuestas pendientes, el slot local deja de
+      // representar algo real: se libera para no intentar cerrar un evento vacío.
+      if (jugadas && !jugadas.some((j) => j.evento === eventoAnulado && j.resultado === "")) {
+        setSlots((prev) =>
+          prev.map((s) =>
+            s.tipo === "Apuesta" && s.iniciada && eventoDeSlot(s) === eventoAnulado ? slotVacio() : s,
+          ),
+        );
+      }
+      // Si el talón se quedó sin ninguna apuesta, se cierra su modal.
+      if (jugadas && !jugadas.some((j) => j.evento === eventoAnulado)) setTalonAbierto(null);
+      setMensaje({
+        tipo: "ok",
+        texto:
+          r.devuelto > 0
+            ? `Apuesta anulada. Se devolvieron $${r.devuelto.toLocaleString("es-MX")} al cliente.`
+            : "Apuesta anulada.",
+      });
+    } catch (e) {
+      setMensaje({ tipo: "error", texto: e instanceof ErrorApi ? e.message : "No se pudo anular." });
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  // Agrupado por talón (evento): la tarjeta abre un modal con los clientes
+  // que apostaron ahí, cada uno con su monto editable. El orden de
+  // `historial` (fecha desc) se conserva, así el talón más reciente va primero.
+  // OJO: se agrupa SIEMPRE con el historial completo; el filtro se aplica
+  // después, al talón entero, porque el resultado (y su valor) es del talón.
+  const talones = useMemo(() => {
+    const mapa = new Map<string, Jugada[]>();
+    for (const j of historial) {
+      const lista = mapa.get(j.evento);
+      if (lista) lista.push(j);
+      else mapa.set(j.evento, [j]);
+    }
+    return [...mapa.entries()].map(([evento, jugadas]) => {
+      const resultado = resultadoTalon(jugadas);
+      return {
+        evento,
+        jugadas,
+        total: jugadas.reduce((s, j) => s + j.monto, 0),
+        ultima: jugadas[0]?.fecha ?? "",
+        resultado,
+      };
+    });
+  }, [historial]);
+
+  // El filtro del Historial es sobre el talón completo, no sobre cada apuesta.
+  // "Más/Menos saldo" no filtra: ordena todos los talones por su total.
+  const talonesFiltrados = useMemo(() => {
+    if (filtroHistorial === "saldo-desc") return [...talones].sort((a, b) => b.total - a.total);
+    if (filtroHistorial === "saldo-asc") return [...talones].sort((a, b) => a.total - b.total);
+    if (filtroHistorial === "todas") return talones;
+    return talones.filter((t) => t.resultado.estado === filtroHistorial);
+  }, [talones, filtroHistorial]);
+
+  // Cuántos talones hay de cada resultado: se muestra en el selector.
+  const conteosHistorial = useMemo(() => {
+    const conteo: Record<EstadoTalon, number> = {
+      pendiente: 0,
+      rojo: 0,
+      verde: 0,
+      empate: 0,
+      cancelada: 0,
+    };
+    for (const t of talones) conteo[t.resultado.estado]++;
+    return conteo;
+  }, [talones]);
+
+  const talonSeleccionado = talones.find((g) => g.evento === talonAbierto) ?? null;
 
   // Qué recorrido de ayuda toca según lo que está en pantalla (textos en shared/guia/recorridos.ts).
   function pantallaDeAyuda(): Pantalla {
@@ -1173,68 +1319,113 @@ export default function PanelOperador() {
           </div>
         )}
 
-        {tab === "clientes" && <ListaClientes clientes={clientes} onActualizar={() => cargarClientes()} />}
+        {tab === "clientes" && (
+          <ListaClientes
+            clientes={clientes}
+            apuestas={historial}
+            onEditarApuesta={(a) => setApuestaAEditar(a)}
+            onActualizar={() => {
+              void cargarClientes();
+              void cargarHistorial(true);
+            }}
+          />
+        )}
 
         {tab === "historial" && (
           <section className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <div data-guia="op-filtros" className="flex gap-2">
-                {(["todas", "pendientes"] as const).map((f) => (
-                  <button
-                    key={f}
-                    onClick={() => setFiltroHistorial(f)}
-                    className={`px-3 py-2 min-h-9 rounded-lg text-xs font-bold ${
-                      filtroHistorial === f ? "bg-gold text-navy" : "border border-border text-white/50"
-                    }`}
-                  >
-                    {f === "todas" ? "Todas" : "Pendientes"}
-                  </button>
-                ))}
-              </div>
+            <div className="flex items-center gap-2">
+              {/* Un solo selector en lugar de las pastillas: filtra por
+                  resultado del talón completo o lo ordena por saldo. */}
+              <select
+                data-guia="op-filtros"
+                value={filtroHistorial}
+                onChange={(e) => setFiltroHistorial(e.target.value as FiltroHistorial)}
+                aria-label="Filtrar u ordenar los talones"
+                className="flex-1 min-h-9 rounded-lg bg-card border border-border text-xs font-bold px-3 py-2 text-white focus:border-gold focus:outline-none"
+              >
+                {FILTROS_HISTORIAL.map((f) => {
+                  const n = f.estado
+                    ? conteosHistorial[f.estado]
+                    : f.id === "todas"
+                      ? talones.length
+                      : 0;
+                  return (
+                    <option key={f.id} value={f.id} className="bg-card text-white">
+                      {f.etiqueta}
+                      {n > 0 ? ` (${n})` : ""}
+                    </option>
+                  );
+                })}
+              </select>
               <button
                 onClick={() => cargarHistorial()}
                 data-guia="op-actualizar"
-                className="text-xs font-bold text-white/40 hover:text-gold transition-colors"
+                className="flex-shrink-0 text-xs font-bold text-white/40 hover:text-gold transition-colors"
               >
                 ↻ Actualizar
               </button>
             </div>
 
-            {historialFiltrado.length === 0 && (
-              <p className="text-white/30 text-sm">No hay jugadas que mostrar.</p>
+            {talonesFiltrados.length === 0 && (
+              <p className="text-white/30 text-sm">
+                {talones.length === 0
+                  ? "No hay jugadas que mostrar."
+                  : `No hay talones ${FILTROS_HISTORIAL.find((f) => f.id === filtroHistorial)?.etiqueta.toLowerCase() ?? ""}.`}
+              </p>
             )}
-            {/* Lista con su propia caja de scroll: un historial largo no empuja la página. */}
+            {/* Una tarjeta por talón. Al tocarla se abre el modal con TODOS
+                los clientes que apostaron ahí y sus montos editables. */}
             <div data-guia="op-historial" className="grid content-start gap-2 lg:grid-cols-2 max-h-[65dvh] lista-scroll">
-            {historialFiltrado.map((j) => (
-              <div key={j.id} className="bg-card/60 border border-border rounded-xl p-3 flex-shrink-0">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="font-bold text-sm">{j.evento}</p>
-                    <p className="text-white/40 text-xs">
-                      {j.color} · ${j.monto.toLocaleString("es-MX")} ·{" "}
-                      {new Date(j.fecha).toLocaleString("es-MX")}
-                    </p>
+              {talonesFiltrados.map((g, indice) => {
+                const jugadores = new Set(g.jugadas.map((j) => j.cliente_celular)).size;
+                return (
+                <button
+                  key={g.evento}
+                  type="button"
+                  onClick={() => setTalonAbierto(g.evento)}
+                  data-guia={indice === 0 ? "op-editar" : undefined}
+                  className="bg-card/60 border border-border rounded-xl p-4 flex flex-col gap-2.5 text-left flex-shrink-0 hover:border-gold/60"
+                >
+                  {/* Arriba: nombre del talón y, a la derecha y bien grande,
+                      el total que hay jugado. La fecha y los jugadores van
+                      debajo para que se lean sin entrecerrar los ojos. */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex flex-col gap-1">
+                      <p className="font-bold text-base leading-tight">{g.evento}</p>
+                      <p className="text-white/45 text-xs tabular-nums">
+                        {jugadores} {jugadores === 1 ? "jugador" : "jugadores"}
+                        {g.ultima &&
+                          ` · ${new Date(g.ultima).toLocaleString("es-MX", {
+                            day: "2-digit",
+                            month: "2-digit",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}`}
+                      </p>
+                    </div>
+                    <div className="flex flex-col items-end gap-1 flex-shrink-0">
+                      <span className="font-black text-xl text-gold tabular-nums leading-none">
+                        {pesos(g.total)}
+                      </span>
+                      <span className="text-xs font-bold text-gold/70">Editar ›</span>
+                    </div>
                   </div>
-                  {j.resultado === "" ? (
-                    <button
-                      onClick={() => setApuestaAEditar(j)}
-                      data-guia={j.id === idPrimeraPendiente ? "op-editar" : undefined}
-                      className="text-xs font-bold text-gold border border-gold/30 px-3 py-2 min-h-9 rounded-lg hover:bg-gold/10 flex-shrink-0"
-                    >
-                      Editar
-                    </button>
-                  ) : (
-                    <span
-                      className={`text-xs font-bold flex-shrink-0 ${
-                        j.resultado === "ganada" ? "text-green-300" : "text-white/40"
-                      }`}
-                    >
-                      {j.resultado}
+                  {/* Resultado del TALÓN completo: una franja de color bien
+                      visible con el color del cierre y lo que hay de cada
+                      lado. Los nombres de los clientes se ven al abrirlo. */}
+                  <div
+                    className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border px-3 py-2.5 ${claseEstadoTalon(g.resultado)}`}
+                  >
+                    <span className="text-base font-black uppercase tracking-wide">
+                      {etiquetaEstadoTalon(g.resultado)}
                     </span>
-                  )}
-                </div>
-              </div>
-            ))}
+                    <span className="text-xs font-semibold tabular-nums opacity-80">
+                      {detalleEstadoTalon(g.jugadas)}
+                    </span>
+                  </div>
+                </button>
+                );
+              })}
             </div>
           </section>
         )}
@@ -1257,12 +1448,25 @@ export default function PanelOperador() {
         />
       )}
 
+      {talonSeleccionado && (
+        <ModalTalon
+          key={talonSeleccionado.evento}
+          evento={talonSeleccionado.evento}
+          jugadas={talonSeleccionado.jugadas}
+          enviando={enviando}
+          onGuardar={actualizarApuesta}
+          onAnular={anularApuesta}
+          onCerrar={() => setTalonAbierto(null)}
+        />
+      )}
+
       {apuestaAEditar && (
         <ModalEditarApuesta
           apuesta={apuestaAEditar}
           enviando={enviando}
           onCancelar={() => setApuestaAEditar(null)}
           onGuardar={guardarEdicion}
+          onAnular={() => anularApuesta(apuestaAEditar)}
         />
       )}
 
@@ -1412,6 +1616,7 @@ function ModalResultado({
               className="w-full py-2.5 rounded-xl bg-amber-500/10 border-2 border-amber-500/30 text-amber-300 font-black text-sm mb-2 transition-all active:scale-95"
             >
               ⚖ Empate
+              <span className="block text-[10px] font-bold text-amber-200/70">murieron los dos gallos</span>
             </button>
             <button
               type="button"
@@ -1450,7 +1655,7 @@ function ModalResultado({
                       }`}
                     >
                       {resultadoElegido === "empate"
-                        ? "⚖ Empate"
+                        ? "⚖ Empate (murieron los dos gallos)"
                         : resultadoElegido === "cancelada"
                           ? "✕ Cancelada"
                           : `${resultadoElegido === "rojo" ? "🔴" : "🟢"} ${nombreGanador}`}
@@ -1512,23 +1717,76 @@ function ModalEditarApuesta({
   enviando,
   onCancelar,
   onGuardar,
+  onAnular,
 }: {
   apuesta: Jugada;
   enviando: boolean;
   onCancelar: () => void;
-  onGuardar: (montoNuevo: number, colorNuevo: "rojo" | "verde") => void;
+  onGuardar: (datos: {
+    monto: number;
+    color: "rojo" | "verde";
+    nombre: string;
+    numJugada: string;
+  }) => void;
+  onAnular: () => void;
 }) {
+  const partes = partesDeEvento(apuesta.evento);
+  const [nombre, setNombre] = useState(partes.nombre);
+  const [numJugada, setNumJugada] = useState(partes.numJugada);
   const [monto, setMonto] = useState(String(apuesta.monto));
   const [color, setColor] = useState<"rojo" | "verde">(apuesta.color === "verde" ? "verde" : "rojo");
+  const [confirmarAnular, setConfirmarAnular] = useState(false);
+
   const montoNum = Number(monto);
   // Mismo límite que codigo.gs/apuestas.py: $500–$1,000,000.
-  const montoValido = montoNum >= 500 && montoNum <= 1_000_000;
+  const montoValido = montoNum >= LIMITES.apuestaMin && montoNum <= LIMITES.apuestaMax;
+  const nombreValido = nombre.trim() !== "";
+  const cerrada = apuesta.resultado !== "";
+  // El operador solo mueve dinero de apuestas pendientes; las cerradas las corrige el admin
+  // (el servidor también lo impide). En una cerrada solo se puede renombrar la jugada.
+  const puedeAnular = !cerrada;
 
   return (
     <div className="fixed inset-0 bg-navy/90 backdrop-blur-sm flex items-end sm:items-center justify-center z-50 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-      <div className="w-full max-w-sm bg-card border border-border rounded-2xl p-5 animate-tarjeta">
+      <div className="w-full max-w-sm max-h-[90dvh] overflow-y-auto lista-scroll bg-card border border-border rounded-2xl p-5 animate-tarjeta">
         <h3 className="font-display text-gold text-lg tracking-wide mb-1">Editar apuesta</h3>
-        <p className="text-white/40 text-sm mb-4">{apuesta.evento}</p>
+        <p className="text-white/40 text-sm mb-3">
+          <span className="font-bold text-white/70">{apuesta.alias}</span> · {apuesta.evento} ·{" "}
+          <span className="font-bold">{apuesta.resultado || "pendiente"}</span>
+        </p>
+
+        {cerrada && (
+          <div className="mb-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[.7rem] text-amber-200 font-bold leading-snug">
+            Esta apuesta ya está cerrada: solo puedes cambiar el nombre de la jugada. Para corregir el monto,
+            el color o anularla, pídeselo al administrador.
+          </div>
+        )}
+
+        <label className="block text-xs text-white/50 mb-1.5 font-bold">Nombre de la jugada</label>
+        <div className="grid grid-cols-[1fr_auto] gap-3 mb-1">
+          <input
+            value={nombre}
+            maxLength={LIMITES.nombreEvento}
+            onChange={(e) => setNombre(limpiarTexto(e.target.value, LIMITES.nombreEvento))}
+            placeholder="Ej. Inter arandas"
+            className="w-full py-3 px-4 bg-white/[.06] border-2 border-border/80 rounded-xl font-bold outline-none placeholder:text-white/25 placeholder:font-normal focus:border-gold"
+          />
+          <input
+            type="text"
+            inputMode="numeric"
+            value={numJugada}
+            onChange={(e) => setNumJugada(limpiarDigitos(e.target.value, LIMITES.numeroJugada))}
+            onKeyDown={soloDigitos}
+            placeholder="N#"
+            className="w-16 py-3 px-3 bg-white/[.06] border-2 border-border/80 rounded-xl font-bold text-center outline-none placeholder:text-white/25 focus:border-gold"
+          />
+        </div>
+        <p className="text-white/30 text-[.65rem] mb-3 leading-snug">
+          El nombre se cambia para todas las apuestas de esta jugada.
+        </p>
+        {!nombreValido && (
+          <p className="text-red-300 text-xs -mt-2 mb-3">Ponle un nombre a la jugada.</p>
+        )}
 
         <label className="block text-xs text-white/50 mb-1.5 font-bold">Monto ($500–$1,000,000)</label>
         <input
@@ -1536,42 +1794,449 @@ function ModalEditarApuesta({
           inputMode="numeric"
           data-guia="op-e-monto"
           value={monto}
+          disabled={cerrada}
           onChange={(e) => setMonto(limpiarDigitos(e.target.value, 7))}
           onKeyDown={soloDigitos}
-          className="w-full py-3 px-4 mb-3 bg-white/[.06] border-2 border-border/80 rounded-xl font-bold outline-none focus:border-gold"
+          className="w-full py-3 px-4 mb-3 bg-white/[.06] border-2 border-border/80 rounded-xl font-bold outline-none focus:border-gold disabled:opacity-50"
         />
         {!montoValido && <p className="text-red-300 text-xs -mt-2 mb-3">Debe estar entre $500 y $1,000,000.</p>}
 
-        <span className="block text-xs text-white/50 mb-1.5 font-bold">Color de la apuesta</span>
+        <span className="block text-xs text-white/50 mb-1.5 font-bold">Color del apostador</span>
         <div data-guia="op-e-color" className="grid grid-cols-2 gap-3 mb-4">
           <button
             type="button"
+            disabled={cerrada}
             onClick={() => setColor("rojo")}
-            className={`py-3 rounded-xl font-black ${color === "rojo" ? "bg-red-500" : "border border-border text-white/50"}`}
+            className={`py-3 rounded-xl font-black disabled:opacity-50 ${color === "rojo" ? "bg-red-500" : "border border-border text-white/50"}`}
           >
             ROJO
           </button>
           <button
             type="button"
+            disabled={cerrada}
             onClick={() => setColor("verde")}
-            className={`py-3 rounded-xl font-black ${color === "verde" ? "bg-green-500" : "border border-border text-white/50"}`}
+            className={`py-3 rounded-xl font-black disabled:opacity-50 ${color === "verde" ? "bg-green-500" : "border border-border text-white/50"}`}
           >
             VERDE
           </button>
         </div>
 
         <button
-          disabled={!montoValido || enviando}
-          onClick={() => onGuardar(montoNum, color)}
+          disabled={!montoValido || !nombreValido || enviando}
+          onClick={() => onGuardar({ monto: montoNum, color, nombre: nombre.trim(), numJugada })}
           data-guia="op-e-guardar"
           className="w-full py-3 bg-gradient-to-br from-gold to-gold-2 text-navy rounded-xl font-black disabled:opacity-50"
         >
           {enviando ? "Guardando…" : "Guardar cambios"}
         </button>
+
+        {puedeAnular &&
+          (confirmarAnular ? (
+            <div className="mt-3 rounded-xl border border-red-400/40 bg-red-500/10 p-3">
+              <p className="text-red-200 text-xs font-bold mb-2 leading-snug">
+                ¿Anular esta apuesta? Se le devuelve el dinero al cliente y queda como “cancelada”.
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={enviando}
+                  onClick={onAnular}
+                  className="py-2.5 rounded-xl bg-red-500 text-white font-black text-xs disabled:opacity-50"
+                >
+                  Sí, anular
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmarAnular(false)}
+                  className="py-2.5 rounded-xl border border-border text-white/60 font-black text-xs"
+                >
+                  No
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmarAnular(true)}
+              className="w-full mt-3 py-2.5 rounded-xl border border-red-400/40 text-red-300 text-xs font-bold hover:bg-red-500/10"
+            >
+              Anular apuesta
+            </button>
+          ))}
+
         <button onClick={onCancelar} className="w-full mt-2 py-2 text-white/40 text-sm hover:text-white">
-          Cancelar
+          Cerrar
         </button>
       </div>
     </div>
   );
+}
+
+// Modal de UN talón: el nombre de la jugada (se cambia para todas sus
+// apuestas) y la lista de clientes que apostaron ahí, cada uno con su monto
+// y color editables y su botón para anular. Todo se guarda con el mismo
+// endpoint ya probado del historial (recalcula saldo/corretaje).
+function ModalTalon({
+  evento,
+  jugadas,
+  enviando,
+  onGuardar,
+  onAnular,
+  onCerrar,
+}: {
+  evento: string;
+  jugadas: Jugada[];
+  enviando: boolean;
+  onGuardar: (
+    apuesta: Jugada,
+    datos: { monto: number; color: "rojo" | "verde"; nombre: string; numJugada: string },
+  ) => Promise<boolean>;
+  onAnular: (apuesta: Jugada) => Promise<void>;
+  onCerrar: () => void;
+}) {
+  const partes = partesDeEvento(evento);
+  const [nombre, setNombre] = useState(partes.nombre);
+  const [numJugada, setNumJugada] = useState(partes.numJugada);
+  // Cambios sin guardar de cada apuesta (por id). Lo que no está aquí usa el
+  // valor que ya tiene la apuesta.
+  const [cambios, setCambios] = useState<Record<number, { monto: string; color: "rojo" | "verde" }>>({});
+  const [anularId, setAnularId] = useState<number | null>(null);
+  const [guardandoId, setGuardandoId] = useState<number | null>(null);
+
+  const total = jugadas.reduce((s, j) => s + j.monto, 0);
+  const estado = resultadoTalon(jugadas);
+  const nombreValido = nombre.trim() !== "";
+  const eventoNuevo = numJugada ? `${nombre.trim()} #${numJugada}` : nombre.trim();
+  const nombreCambio = nombreValido && eventoNuevo !== evento;
+
+  function datosDe(j: Jugada) {
+    const c = cambios[j.id] ?? { monto: String(j.monto), color: colorDe(j) };
+    return { monto: Number(c.monto), montoTexto: c.monto, color: c.color };
+  }
+
+  async function guardar(j: Jugada) {
+    const d = datosDe(j);
+    if (!montoOk(d.montoTexto) || !nombreValido) return;
+    setGuardandoId(j.id);
+    const guardada = await onGuardar(j, {
+      monto: d.monto,
+      color: d.color,
+      nombre: nombre.trim(),
+      numJugada: numJugada.trim(),
+    });
+    setGuardandoId(null);
+    if (guardada) {
+      // Ya quedó en la base: la fila vuelve a mostrar lo que traiga el servidor.
+      setCambios((prev) => {
+        const copia = { ...prev };
+        delete copia[j.id];
+        return copia;
+      });
+    }
+  }
+
+  // Cambiar el nombre de la jugada aplica a TODAS sus apuestas. Se manda con
+  // los valores actuales de una apuesta para no tocar montos ni colores.
+  async function renombrar() {
+    const primera = jugadas[0];
+    if (!primera || !nombreCambio) return;
+    setGuardandoId(primera.id);
+    await onGuardar(primera, {
+      monto: primera.monto,
+      color: colorDe(primera),
+      nombre: nombre.trim(),
+      numJugada: numJugada.trim(),
+    });
+    setGuardandoId(null);
+  }
+
+  return (
+    <div className="fixed inset-0 bg-navy/90 backdrop-blur-sm flex items-end sm:items-center justify-center z-50 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="w-full max-w-md max-h-[92dvh] flex flex-col bg-card border border-border rounded-2xl animate-tarjeta overflow-hidden">
+        <div className="p-4 pb-3 border-b border-border/60">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h3 className="font-display text-gold text-lg tracking-wide leading-tight">Editar talón</h3>
+              <p className="text-white/45 text-xs tabular-nums">
+                {new Set(jugadas.map((j) => j.cliente_celular)).size}{" "}
+                {new Set(jugadas.map((j) => j.cliente_celular)).size === 1 ? "jugador" : "jugadores"} ·{" "}
+                {pesos(total)}
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                <span
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${claseEstadoTalon(estado)}`}
+                >
+                  {etiquetaEstadoTalon(estado)}
+                </span>
+                <span className="text-[10px] text-white/45 tabular-nums">
+                  {detalleEstadoTalon(jugadas)}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onCerrar}
+              className="flex-shrink-0 size-9 grid place-items-center rounded-lg border border-border text-white/50 hover:text-white"
+              aria-label="Cerrar"
+            >
+              ✕
+            </button>
+          </div>
+
+          <label className="block text-[11px] text-white/50 mt-3 mb-1 font-bold">Nombre de la jugada</label>
+          <div className="grid grid-cols-[1fr_auto] gap-2">
+            <input
+              value={nombre}
+              maxLength={LIMITES.nombreEvento}
+              onChange={(e) => setNombre(limpiarTexto(e.target.value, LIMITES.nombreEvento))}
+              placeholder="Ej. Inter arandas"
+              className="w-full min-h-11 py-2 px-3 bg-white/[.06] border-2 border-border/80 rounded-xl font-bold outline-none placeholder:text-white/25 placeholder:font-normal focus:border-gold"
+            />
+            <input
+              type="text"
+              inputMode="numeric"
+              value={numJugada}
+              onChange={(e) => setNumJugada(limpiarDigitos(e.target.value, LIMITES.numeroJugada))}
+              onKeyDown={soloDigitos}
+              placeholder="N#"
+              className="w-16 min-h-11 py-2 px-2 bg-white/[.06] border-2 border-border/80 rounded-xl font-bold text-center outline-none placeholder:text-white/25 focus:border-gold"
+            />
+          </div>
+          <div className="flex items-center gap-2 mt-2">
+            <button
+              type="button"
+              disabled={!nombreCambio || enviando}
+              onClick={renombrar}
+              className="flex-1 min-h-10 rounded-xl bg-gold/15 border border-gold/40 text-gold text-xs font-black disabled:opacity-40"
+            >
+              {guardandoId === jugadas[0]?.id ? "Cambiando…" : "Cambiar nombre a todas"}
+            </button>
+          </div>
+          <p className="text-white/30 text-[.65rem] mt-1.5 leading-snug">
+            El nombre se cambia para todas las apuestas de esta jugada.
+          </p>
+        </div>
+
+        <ul className="flex-1 overflow-y-auto lista-scroll p-3 flex flex-col gap-2">
+          {jugadas.map((j) => {
+            // El operador solo corrige o anula apuestas pendientes; las cerradas las corrige el admin.
+            const editable = j.resultado === "";
+            const puedeAnular = editable;
+            const d = datosDe(j);
+            const montoValido = montoOk(d.montoTexto);
+            const cambio = d.montoTexto !== String(j.monto) || d.color !== colorDe(j);
+            return (
+              <li key={j.id} className="rounded-xl border border-border/70 bg-navy/40 p-3 flex flex-col gap-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold">{j.alias}</p>
+                    <p className="text-[10px] text-white/40 tabular-nums">
+                      {j.cliente_celular} ·{" "}
+                      {new Date(j.fecha).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}
+                    </p>
+                  </div>
+                  <span
+                    className={`flex-shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full border ${claseResultadoBadge(j.resultado)}`}
+                  >
+                    {etiquetaResultado(j.resultado, 1)}
+                  </span>
+                </div>
+
+                {editable ? (
+                  <>
+                    <div className="grid grid-cols-[1fr_auto] gap-2 items-center">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={d.montoTexto}
+                        onChange={(e) =>
+                          setCambios((prev) => ({
+                            ...prev,
+                            [j.id]: { monto: limpiarDigitos(e.target.value, 7), color: d.color },
+                          }))
+                        }
+                        onKeyDown={soloDigitos}
+                        aria-label={`Monto de ${j.alias}`}
+                        className="w-full min-h-10 py-2 px-3 bg-white/[.06] border-2 border-border/80 rounded-xl font-bold tabular-nums outline-none focus:border-gold"
+                      />
+                      <div className="flex gap-1">
+                        {(["rojo", "verde"] as const).map((c) => (
+                          <button
+                            key={c}
+                            type="button"
+                            onClick={() =>
+                              setCambios((prev) => ({
+                                ...prev,
+                                [j.id]: { monto: d.montoTexto, color: c },
+                              }))
+                            }
+                            aria-pressed={d.color === c}
+                            className={`min-h-10 px-3 rounded-xl text-[11px] font-black ${
+                              d.color === c
+                                ? c === "rojo"
+                                  ? "bg-red-500 text-white"
+                                  : "bg-green-500 text-white"
+                                : "border border-border text-white/45"
+                            }`}
+                          >
+                            {c === "rojo" ? "ROJO" : "VERDE"}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    {!montoValido && (
+                      <p className="text-red-300 text-[10px]">Debe estar entre $500 y $1,000,000.</p>
+                    )}
+                    {anularId === j.id ? (
+                      <div className="rounded-lg border border-red-400/40 bg-red-500/10 p-2">
+                        <p className="text-red-200 text-[11px] font-bold mb-2 leading-snug">
+                          ¿Anular la apuesta de {j.alias}? Se le devuelve el dinero.
+                        </p>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            disabled={enviando}
+                            onClick={async () => {
+                              setAnularId(null);
+                              await onAnular(j);
+                            }}
+                            className="min-h-9 rounded-lg bg-red-500 text-white font-black text-[11px] disabled:opacity-50"
+                          >
+                            Sí, anular
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAnularId(null)}
+                            className="min-h-9 rounded-lg border border-border text-white/60 font-bold text-[11px]"
+                          >
+                            No
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className={`grid gap-2 ${puedeAnular ? "grid-cols-2" : "grid-cols-1"}`}>
+                        <button
+                          type="button"
+                          disabled={!montoValido || !cambio || enviando}
+                          onClick={() => guardar(j)}
+                          className="min-h-10 rounded-xl bg-gradient-to-br from-gold to-gold-2 text-navy font-black text-xs disabled:opacity-40"
+                        >
+                          {guardandoId === j.id ? "Guardando…" : "Guardar"}
+                        </button>
+                        {puedeAnular && (
+                          <button
+                            type="button"
+                            disabled={enviando}
+                            onClick={() => setAnularId(j.id)}
+                            className="min-h-10 rounded-xl border border-red-400/40 text-red-300 text-xs font-bold disabled:opacity-40"
+                          >
+                            Anular
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <p className="text-[11px] text-white/40 tabular-nums">
+                    {j.color} · {pesos(j.monto)} · ya cerrada: para corregirla, pídeselo al administrador
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+
+        <div className="p-3 border-t border-border/60">
+          <button
+            type="button"
+            onClick={onCerrar}
+            className="w-full min-h-10 rounded-xl border border-border text-white/60 text-sm font-bold hover:text-white"
+          >
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function colorDe(j: Jugada): "rojo" | "verde" {
+  return j.color === "verde" ? "verde" : "rojo";
+}
+
+function montoOk(texto: string): boolean {
+  const n = Number(texto);
+  return n >= LIMITES.apuestaMin && n <= LIMITES.apuestaMax;
+}
+
+// Resultado del TALÓN completo, tal como lo eligió el operador al cerrarlo:
+// rojo o verde (ganó ese gallo), empate (murieron los dos gallos al mismo
+// tiempo) o cancelada. Mientras tenga apuestas pendientes está "por cerrar".
+// No se cuenta cuántas apuestas ganaron: eso es de cada cliente y se ve
+// dentro del talón. El empate NO se deduce de los colores ni de los montos.
+type EstadoTalon = "pendiente" | "rojo" | "verde" | "empate" | "cancelada";
+
+interface ResultadoTalon {
+  estado: EstadoTalon;
+}
+
+function resultadoTalon(jugadas: Jugada[]): ResultadoTalon {
+  if (jugadas.some((j) => j.resultado === "")) return { estado: "pendiente" };
+  const vivas = jugadas.filter((j) => j.resultado !== "cancelada");
+  if (vivas.length === 0) return { estado: "cancelada" };
+  const ganadora = vivas.find((j) => j.resultado === "ganada");
+  if (ganadora) return { estado: colorDe(ganadora) };
+  const perdedora = vivas.find((j) => j.resultado === "perdida");
+  if (perdedora) return { estado: colorDe(perdedora) === "rojo" ? "verde" : "rojo" };
+  return { estado: "empate" };
+}
+
+function etiquetaEstadoTalon(resultado: ResultadoTalon): string {
+  if (resultado.estado === "pendiente") return "Por cerrar";
+  if (resultado.estado === "cancelada") return "Cancelada";
+  if (resultado.estado === "empate") return "Empate";
+  return resultado.estado === "rojo" ? "Ganó ROJO" : "Ganó VERDE";
+}
+
+function claseEstadoTalon(resultado: ResultadoTalon): string {
+  if (resultado.estado === "pendiente") return "text-amber-300 border-amber-300/30 bg-amber-300/10";
+  if (resultado.estado === "empate") return "text-sky-300 border-sky-300/30 bg-sky-300/10";
+  if (resultado.estado === "cancelada") return "text-white/50 border-white/15 bg-white/5";
+  return resultado.estado === "rojo"
+    ? "text-red-300 border-red-300/40 bg-red-500/15"
+    : "text-green-300 border-green-300/40 bg-green-500/15";
+}
+
+// Línea que acompaña al resultado del talón. El empate es su propio
+// resultado (murieron los dos gallos), no "un color": en ese caso se dice
+// que se devolvió todo, igual que en una jugada anulada. En rojo/verde y en
+// las que siguen abiertas se muestra cuánto hay de cada lado.
+function detalleEstadoTalon(jugadas: Jugada[]): string {
+  const vivas = jugadas.filter((j) => j.resultado !== "cancelada");
+  if (vivas.length === 0) return "Se anuló y se devolvió todo";
+  if (vivas.every((j) => j.resultado === "empate")) return "Murieron los dos gallos · se devolvió todo";
+  const anuladas = jugadas.length - vivas.length;
+  const sufijoAnuladas = anuladas ? ` · ${anuladas} anulada${anuladas === 1 ? "" : "s"}` : "";
+  const monto = (color: "rojo" | "verde") =>
+    vivas.filter((j) => colorDe(j) === color).reduce((s, j) => s + j.monto, 0);
+  return `rojo ${pesos(monto("rojo"))} · verde ${pesos(monto("verde"))}${sufijoAnuladas}`;
+}
+
+function etiquetaResultado(estado: string, n: number): string {
+  if (estado === "") return n === 1 ? "pendiente" : "pendientes";
+  if (estado === "ganada") return n === 1 ? "ganada" : "ganadas";
+  if (estado === "perdida") return n === 1 ? "perdida" : "perdidas";
+  if (estado === "empate") return n === 1 ? "empate" : "empates";
+  if (estado === "cancelada") return n === 1 ? "anulada" : "anuladas";
+  return estado;
+}
+
+// Color de la etiqueta de resultado (distinto de claseResultado, que es solo
+// para texto suelto): fondo tenue + borde para que se lea de un vistazo.
+function claseResultadoBadge(estado: string): string {
+  if (estado === "") return "text-amber-300 border-amber-300/30 bg-amber-300/10";
+  if (estado === "ganada") return "text-green-300 border-green-300/30 bg-green-300/10";
+  if (estado === "perdida") return "text-red-300 border-red-300/30 bg-red-300/10";
+  if (estado === "empate") return "text-sky-300 border-sky-300/30 bg-sky-300/10";
+  return "text-white/50 border-white/15 bg-white/5";
 }

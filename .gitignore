@@ -15,3 +15,7 @@ Thumbs.db
 /LEAME.TXT
 /MAPA_GLOBAL.md
 .vercel
+
+# Herramientas locales y temporales (nunca se suben: pueden tener datos de usuarios)
+/_local/
+tmp-*

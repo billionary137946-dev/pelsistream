@@ -1,12 +1,13 @@
 // Puerto de declarar_ganador_evento en pelisback/app/api/rutas/apuestas.py.
 // Cierra un evento: calcula corretaje/neto de cada apuesta pendiente (solo
 // las del negocio del operador) y acredita a los que acertaron.
-// rojo/verde → el que acertó cobra (monto - corretaje).
+// rojo/verde → el que acertó recibe lo apostado + (monto − corretaje).
 // empate/cancelada → a TODOS se les regresa el monto íntegro, sin corretaje.
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@/lib/server/db";
 import { ErrorHttp, exigirRol, manejarRuta } from "@/lib/server/auth";
 import { corretajePctDe } from "@/lib/server/apuestas";
+import { cierre } from "@/lib/pagos";
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ evento: string }> }) {
   return manejarRuta(async () => {
@@ -60,19 +61,16 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         let saldoDelta: number;
         let movTipo: string;
 
+        // Montos en lib/pagos.ts (probado): al ganador se le regresa lo apostado + lo ganado.
         if (!esRifaDeColor) {
           filaResultado = resultado;
-          corretaje = 0;
-          neto = 0;
-          saldoDelta = monto;
+          ({ corretaje, neto, saldoDelta } = cierre(resultado as "empate" | "cancelada", monto, corretajePct));
           movTipo = resultado === "empate" ? "devolución (empate)" : "devolución (cancelada)";
           ganadores++;
         } else {
           const gano = color === resultado;
           filaResultado = gano ? "ganada" : "perdida";
-          corretaje = gano ? monto * corretajePct : 0;
-          neto = gano ? monto - corretaje : -monto;
-          saldoDelta = gano ? neto : 0;
+          ({ corretaje, neto, saldoDelta } = cierre(gano ? "ganada" : "perdida", monto, corretajePct));
           movTipo = gano ? "ganancia" : "perdida";
           if (gano) {
             totalCorretaje += corretaje;

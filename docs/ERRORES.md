@@ -30,3 +30,10 @@ Formato: Síntoma · Causa · Arreglo · Fecha
 - Causa: `vercel link` baja las variables del entorno Development de Vercel y reemplaza `.env.local`.
 - Arreglo: revisar que `.env.local` tenga DATABASE_URL, JWT_SECRETO y JWT_HORAS_EXPIRACION (si faltan, copiarlos de nuevo a mano). Próximas veces: `vercel link` con cuidado o respaldar `.env.local` antes.
 - Fecha: 2026-11-16
+
+## #18 — Al ganador no se le regresaba lo que apostó
+- Síntoma: un cliente con $20,000 apuesta $1,000, gana (corretaje 10 %) y termina con $19,900: perdió $100 aunque ganó.
+- Causa: al apostar se descuenta el monto, y al cerrar solo se sumaba "monto − corretaje" ($900) sin regresar lo apostado. Venía de v.2/codigo.gs (línea 1306); su propia pantalla de ejemplo (v.2/cliente.html:182) ya esperaba "Neto 1900".
+- Arreglo: el ganador recibe monto + (monto − corretaje). Cálculo único en `src/lib/pagos.ts` con 8 pruebas (`npm test`); lo usan cerrar evento y editar/anular. Editar/anular apuestas cerradas quedó solo para el admin y con `intento_id`.
+- Pendiente: si ya hay peleas reales cerradas en producción, esos saldos quedaron bajos por el corretaje + lo apostado de cada ganador: corregir con un ajuste autorizado por el dueño.
+- Fecha: 2026-11-30

@@ -19,7 +19,9 @@ Las reglas universales vienen del plugin Método Billi777; aquí solo lo propio 
 
 ## Reglas de negocio (no se rompen)
 - Registrar apuesta descuenta el monto del saldo AL INSTANTE.
-- Cerrar evento solo aplica el delta: ganó = +ganancia neta, perdió = 0, empate/cancelada = +monto (devolución).
+- Cerrar evento aplica el delta: ganó = +monto apostado + ganancia neta (monto − corretaje), perdió = 0,
+  empate/cancelada = +monto (devolución). Todo sale de `src/lib/pagos.ts` (probado en `pagos.test.ts`); nunca se calcula a mano en una ruta.
+- El operador solo cambia monto/color o anula apuestas PENDIENTES; corregir apuestas cerradas es del admin.
 - Corretaje = % del negocio (0–100) sobre lo ganado; se calcula en código, nunca a mano.
 - Toda escritura de dinero va en transacción con `select ... for update` + `intento_id` (tabla `intentos_procesados`).
 - Columnas numeric se devuelven con `::float8` (postgres.js las regresa como texto).

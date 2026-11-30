@@ -17,7 +17,8 @@ const csp = [
   `connect-src 'self'${dev ? " ws: http://localhost:*" : ""}`,
   "worker-src 'self'",
   "manifest-src 'self'",
-  "frame-ancestors 'none'",
+  // En producción nadie puede meter la app en un iframe (clickjacking). En local sí, para la vista de celular.
+  `frame-ancestors ${dev ? "'self'" : "'none'"}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -26,7 +27,7 @@ const csp = [
 
 const encabezados = [
   { key: "Content-Security-Policy", value: csp },
-  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Frame-Options", value: dev ? "SAMEORIGIN" : "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   // Sin cámara, micrófono, ubicación ni pagos: la app no los usa.
@@ -35,8 +36,17 @@ const encabezados = [
 ];
 
 const nextConfig: NextConfig = {
-  // Versión publicada (el commit de Vercel): la app la compara con /api/version para ofrecer "Actualizar".
-  env: { NEXT_PUBLIC_VERSION: process.env.VERCEL_GIT_COMMIT_SHA ?? "dev" },
+  // Versión publicada: ÚNICA por deploy. El commit no sirve cuando se
+  // publica por CLI sin commit nuevo (el SHA no cambia y la app nunca
+  // ofrecería "Actualizar"); VERCEL_DEPLOYMENT_ID sí cambia en cada
+  // publicación. El commit queda como respaldo y "dev" en local.
+  env: {
+    NEXT_PUBLIC_VERSION:
+      process.env.NEXT_PUBLIC_VERSION ??
+      process.env.VERCEL_DEPLOYMENT_ID ??
+      process.env.VERCEL_GIT_COMMIT_SHA ??
+      "dev",
+  },
   // Nunca publicar los mapas del código fuente.
   productionBrowserSourceMaps: false,
   poweredByHeader: false,
