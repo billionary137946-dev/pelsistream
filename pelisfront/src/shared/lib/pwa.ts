@@ -52,6 +52,18 @@ export const PASOS_MENU: Record<NavegadorAndroid, [string, string][]> = {
   ],
 };
 
+/** Navegador en COMPUTADORA (2026-11-30: la instalación también es obligatoria en PC). null = es celular.
+ *  chromium = Chrome, Edge, Brave, Opera… (instalan con botón) · safari = Mac (Archivo → Agregar al Dock)
+ *  · firefox = no instala apps: hay que abrirla en Chrome o Edge. */
+export type NavegadorPC = "chromium" | "safari" | "firefox";
+export function navegadorPC(): NavegadorPC | null {
+  if (esCelular()) return null;
+  const u = ua();
+  if (/Firefox\//i.test(u)) return "firefox";
+  if (/Safari\//i.test(u) && !/Chrome\/|Chromium\/|Edg\//i.test(u)) return "safari";
+  return "chromium";
+}
+
 /** Abre esta misma página en Chrome (Android). Si no tiene Chrome, Android abre la página normal. */
 export const linkChrome = () =>
   `intent://${globalThis.location.host}${globalThis.location.pathname}${globalThis.location.search}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(globalThis.location.href)};end`;

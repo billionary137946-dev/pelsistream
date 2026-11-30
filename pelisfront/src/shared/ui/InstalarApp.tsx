@@ -8,7 +8,9 @@
 //   Límites reales que se respetan para que nadie quede fuera para siempre:
 //   · iPhone no deja instalar con botón ni saber si ya se hizo → guía + "Ya la agregué" (se confía en la persona).
 //   · Navegador sin el aviso de instalar (Firefox, Samsung…) → guía del menú ⋮ + "Ya la instalé".
-//   · No se obliga en computadora, en http://192.168… (ahí no se puede instalar) ni en localhost (?instalar=1 la muestra).
+//   · También en COMPUTADORA (2026-11-30, decisión del dueño): Chrome/Edge con botón, Safari de Mac con Archivo →
+//     Agregar al Dock; Firefox no instala → ábrela en Chrome o Edge. No se obliga en http://192.168… (ahí no se
+//     puede instalar) ni en localhost (?instalar=1 la muestra).
 // La detección y el aviso atrapado viven en shared/lib/pwa.ts.
 import { useEffect, useState } from "react";
 import {
@@ -19,12 +21,14 @@ import {
   iphoneFueraDeSafari,
   linkChrome,
   navegadorAndroid,
+  navegadorPC,
   PASOS_MENU,
   registrarServicio,
   sePuedeInstalar,
   useInstalacion,
   yaInstalada,
   type NavegadorAndroid,
+  type NavegadorPC,
 } from "@/shared/lib/pwa";
 
 const LLAVE_OCULTO = "peli-instalar-oculto";
@@ -178,7 +182,8 @@ const VENTAJAS: { icono: string; texto: string }[] = [
 function PantallaInstalar({ nombre, className = "" }: Omit<Props, "forma">) {
   const { evento, instaladaAhora, gastar } = useInstalacion();
   const [visible, setVisible] = useState(false);
-  const [caso, setCaso] = useState<"safari" | "otro-iphone" | "android">("android");
+  const [caso, setCaso] = useState<"safari" | "otro-iphone" | "android" | "pc">("android");
+  const [pc, setPc] = useState<NavegadorPC | null>(null);
   const [rechazo, setRechazo] = useState(false);
   const [copiado, setCopiado] = useState(false);
   const [nav, setNav] = useState<NavegadorAndroid>("chrome");
@@ -187,10 +192,14 @@ function PantallaInstalar({ nombre, className = "" }: Omit<Props, "forma">) {
     registrarServicio();
     const t = setTimeout(() => {
       setNav(navegadorAndroid() ?? "chrome");
-      const toca = forzarVista() || (esCelular() && sePuedeInstalar() && !esLocal());
+      // Obligatoria en celular Y en computadora (solo con https y fuera de localhost).
+      const toca = forzarVista() || (sePuedeInstalar() && !esLocal());
       setVisible(toca && !yaInstalada() && (forzarVista() || !leer(LLAVE_LISTO, "sesion")));
+      const enPC = navegadorPC();
+      setPc(enPC);
       if (iphoneFueraDeSafari()) setCaso("otro-iphone");
       else if (esIphone()) setCaso("safari");
+      else if (enPC) setCaso("pc");
     }, 0);
     return () => clearTimeout(t);
   }, []);
@@ -219,10 +228,11 @@ function PantallaInstalar({ nombre, className = "" }: Omit<Props, "forma">) {
   };
 
   // Qué se muestra abajo: recién instalada · iPhone fuera de Safari · iPhone en Safari · botón de instalar · guía del menú.
-  let vista: "lista" | "otro-iphone" | "safari" | "boton" | "menu" = "menu";
+  let vista: "lista" | "otro-iphone" | "safari" | "boton" | "menu" | "pc-menu" | "pc-safari" | "pc-firefox" = "menu";
   if (instaladaAhora) vista = "lista";
-  else if (caso !== "android") vista = caso;
-  else if (evento) vista = "boton";
+  else if (caso === "safari" || caso === "otro-iphone") vista = caso;
+  else if (evento) vista = "boton"; // Chrome/Edge (celular o PC): botón de un toque
+  else if (caso === "pc") vista = vistaPC(pc);
 
   const boton = `${BOTON.dorado} ${TAMANO.grande}`;
   const botonVidrio = `${BOTON.vidrio} ${TAMANO.grande}`;
@@ -250,7 +260,7 @@ function PantallaInstalar({ nombre, className = "" }: Omit<Props, "forma">) {
             ⚡ Último paso
           </span>
           <h1 id="instalar-titulo" className="mt-3 font-display text-gold text-[34px] leading-none tracking-[2px]">
-            Instala {nombre} en tu celular
+            Instala {nombre} en tu {caso === "pc" ? "computadora" : "celular"}
           </h1>
           <p className="mx-auto mt-3 max-w-[280px] text-sm leading-relaxed text-white/70">Tu cuenta vive en la app. Instálala para entrar.</p>
         </div>
@@ -310,6 +320,58 @@ function PantallaInstalar({ nombre, className = "" }: Omit<Props, "forma">) {
               📱 Instalar {nombre}
             </button>
           )}
+          {vista === "pc-menu" && (
+            <>
+              <Pasos
+                pasos={[
+                  <>
+                    Busca el ícono <b>⊕ Instalar</b> a la derecha de la barra de direcciones
+                  </>,
+                  <>
+                    O abre el menú <b>⋮</b> → <b>“Instalar {nombre}”</b> (en Edge: <b>Aplicaciones → Instalar este sitio</b>)
+                  </>,
+                ]}
+              />
+              <button type="button" onClick={listo} className={botonVidrio}>
+                Ya la instalé
+              </button>
+            </>
+          )}
+          {vista === "pc-safari" && (
+            <>
+              <Pasos
+                pasos={[
+                  <>
+                    En la barra de menú de arriba toca <b>Archivo</b>
+                  </>,
+                  <>
+                    Elige <b>“Agregar al Dock”</b> y luego <b>Agregar</b>
+                  </>,
+                ]}
+              />
+              <button type="button" onClick={listo} className={botonVidrio}>
+                Ya la agregué
+              </button>
+            </>
+          )}
+          {vista === "pc-firefox" && (
+            <>
+              <Pasos
+                pasos={[
+                  <>Copia el link de tu app</>,
+                  <>
+                    Ábrelo en <b>Chrome</b> o <b>Edge</b>: Firefox no puede instalar apps
+                  </>,
+                ]}
+              />
+              <button type="button" onClick={() => void copiar()} className={boton}>
+                {copiado ? "✓ Link copiado" : "🔗 Copiar link"}
+              </button>
+              <button type="button" onClick={listo} className={BOTON.suave}>
+                Ya la instalé
+              </button>
+            </>
+          )}
           {vista === "menu" && (
             <>
               {/* Canceló el aviso: el navegador no deja mostrarlo otra vez en esta carga → recargar o hacerlo desde el menú. */}
@@ -354,6 +416,13 @@ function PantallaInstalar({ nombre, className = "" }: Omit<Props, "forma">) {
       )}
     </section>
   );
+}
+
+/** Qué guía mostrar en computadora cuando el navegador no dio el botón de instalar. */
+function vistaPC(pc: NavegadorPC | null): "pc-menu" | "pc-safari" | "pc-firefox" {
+  if (pc === "safari") return "pc-safari";
+  if (pc === "firefox") return "pc-firefox";
+  return "pc-menu";
 }
 
 function Pasos({ pasos }: Readonly<{ pasos: React.ReactNode[] }>) {

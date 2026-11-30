@@ -332,13 +332,13 @@ export default function PanelAdmin() {
       >
 
       <Toast datos={toast} onCerrar={() => setToast(null)} />
+      {/* Instalar la app es obligatorio para todos, también el admin y en computadora (decisión 2026-11-30). */}
+      <InstalarApp nombre="PeliStreams" forma="pantalla" />
 
       {/* Celular: una columna. Tablet/PC: más ancho y las listas en 2-3 columnas. */}
       <main className="p-4 max-w-3xl lg:max-w-6xl mx-auto">
         {pestana === "inicio" && (
           <>
-            {/* Admin vive más en la compu: aquí es tarjeta con "Ahora no" (igual que el panel del entrenador en HGC). */}
-            <InstalarApp nombre="PeliStreams" className="mb-4" />
             {/* Quién pidió "olvidé mi contraseña" (solo aparece si hay solicitudes). */}
             <SolicitudesContrasena onError={(texto) => setToast({ tipo: "error", texto })} />
             {resumen ? (
