@@ -11,6 +11,9 @@
   --color-border: #1e3a6e;
   --color-gold: #f5c800;
   --color-gold-2: #e6b800;
+  /* Botón "Mandar por WhatsApp" (color de la marca WhatsApp). */
+  --color-whatsapp: #25d366;
+  --color-whatsapp-texto: #053a1c;
 
   --font-display: "Bebas Neue", sans-serif;
   --font-sans: "Nunito", system-ui, sans-serif;

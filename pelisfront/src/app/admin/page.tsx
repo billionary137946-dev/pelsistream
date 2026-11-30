@@ -10,7 +10,6 @@ import { useSesion } from "@/shared/lib/useSesion";
 import {
   filtrarAlEscribir,
   LIMITES,
-  limpiarCelular,
   limpiarDecimal,
   limpiarEnteroHasta,
   limpiarPorcentaje,
@@ -28,6 +27,8 @@ import { Toast, type DatosToast } from "@/shared/ui/Toast";
 import { InstalarApp } from "@/shared/ui/InstalarApp";
 import { SolicitudesContrasena } from "@/features/admin/SolicitudesContrasena";
 import { TalonesAdmin } from "@/features/talon/TalonesAdmin";
+import { AltaUsuario } from "@/features/admin/AltaUsuario";
+import { BotonMandarAcceso } from "@/shared/ui/BotonMandarAcceso";
 import { CampoContrasenaNueva } from "@/shared/ui/CampoContrasenaNueva";
 
 interface Resumen {
@@ -203,33 +204,6 @@ export default function PanelAdmin() {
     }
   }
 
-  async function crearUsuario(rol: "operador" | "cliente", evento: React.FormEvent<HTMLFormElement>) {
-    evento.preventDefault();
-    // Misma razón que en crearNegocio: guardar el formulario ANTES del
-    // await, porque evento.currentTarget ya es null después.
-    const formulario = evento.currentTarget;
-    const datos = Object.fromEntries(new FormData(formulario));
-    // Bug ya corregido: "/${rol}s" pluralizaba mal "operador" -> "/operadors"
-    // (la ruta real es "/operadores") -- con "cliente" funcionaba de pura
-    // casualidad porque cliente+s sí da "clientes". Por eso crear operador
-    // siempre daba 404 y nunca se había guardado ninguno.
-    const ruta = rol === "operador" ? "/operadores" : "/clientes";
-    try {
-      await api.post(ruta, {
-        celular: datos.celular,
-        contrasena: datos.contrasena,
-        alias: datos.alias,
-        negocio_id: datos.negocio_id,
-      });
-      formulario.reset();
-      setModalUsuarioAbierto(null);
-      await cargarTodo(true);
-      setToast({ tipo: "ok", texto: `${rol === "operador" ? "Operador" : "Cliente"} "${datos.alias}" creado.` });
-    } catch (e) {
-      setToast({ tipo: "error", texto: e instanceof ErrorApi ? e.message : "No se pudo crear." });
-    }
-  }
-
   async function guardarEdicionUsuario(datos: {
     alias: string;
     negocio_id: string;
@@ -401,6 +375,7 @@ export default function PanelAdmin() {
                 onVerHistorial={verHistorial}
                 onEditar={(u) => setUsuarioAEditar({ rol: "operador", usuario: u })}
                 onAlternarEstatus={(u) => alternarEstatusUsuario("operador", u)}
+                onError={(texto) => setToast({ tipo: "error", texto })}
               />
             </div>
           )
@@ -435,6 +410,7 @@ export default function PanelAdmin() {
                 onVerHistorial={verHistorial}
                 onEditar={(u) => setUsuarioAEditar({ rol: "cliente", usuario: u })}
                 onAlternarEstatus={(u) => alternarEstatusUsuario("cliente", u)}
+                onError={(texto) => setToast({ tipo: "error", texto })}
               />
             </div>
           )
@@ -481,11 +457,11 @@ export default function PanelAdmin() {
       )}
 
       {modalUsuarioAbierto && (
-        <ModalCrearUsuario
+        <AltaUsuario
           rol={modalUsuarioAbierto}
-          negocios={negocios}
-          onCancelar={() => setModalUsuarioAbierto(null)}
-          onCrear={crearUsuario}
+          negocios={negocios.filter((n) => n.activo).map((n) => n.nombre)}
+          onCerrar={() => setModalUsuarioAbierto(null)}
+          onCreado={recargarSilencioso}
         />
       )}
     </div>
@@ -884,74 +860,6 @@ function ModalCrearNegocio({
   );
 }
 
-function ModalCrearUsuario({
-  rol,
-  negocios,
-  onCancelar,
-  onCrear,
-}: {
-  rol: "operador" | "cliente";
-  negocios: Negocio[];
-  onCancelar: () => void;
-  onCrear: (rol: "operador" | "cliente", evento: React.FormEvent<HTMLFormElement>) => void;
-}) {
-  return (
-    <div className="fixed inset-0 bg-navy/90 backdrop-blur-sm flex items-end sm:items-center justify-center z-50 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-      <div className="w-full max-w-sm bg-card border border-border rounded-2xl p-5 animate-tarjeta max-h-[90dvh] overflow-y-auto">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="font-display text-gold text-lg tracking-wide">
-            Nuevo {rol === "operador" ? "operador" : "cliente"}
-          </h3>
-          <button onClick={onCancelar} className="text-white/40 hover:text-white text-xl leading-none">
-            ×
-          </button>
-        </div>
-        <form onSubmit={(e) => onCrear(rol, e)} className="flex flex-col gap-3">
-          <Campo etiqueta="Alias" ayuda="Nombre con el que se le va a identificar en el sistema.">
-            <input
-              name="alias"
-              required
-              maxLength={LIMITES.alias}
-              onInput={filtrarAlEscribir((v) => limpiarTexto(v, LIMITES.alias))}
-              placeholder="Ej. Juan Pérez"
-              className="campo"
-            />
-          </Campo>
-          <Campo etiqueta="Celular" ayuda="Es lo que usa para iniciar sesión, como usuario.">
-            <input
-              name="celular"
-              type="tel"
-              inputMode="numeric"
-              required
-              minLength={LIMITES.celular}
-              pattern="\d{10}"
-              title="10 dígitos, solo números"
-              onInput={filtrarAlEscribir(limpiarCelular)}
-              onKeyDown={soloDigitos}
-              placeholder="10 dígitos"
-              className="campo"
-            />
-          </Campo>
-          <Campo etiqueta="Contraseña">
-            <CampoContrasenaNueva name="contrasena" />
-          </Campo>
-          <Campo etiqueta="Negocio al que pertenece">
-            <select name="negocio_id" required className="campo">
-              <option value="">Selecciona un negocio</option>
-              {negocios.map((n) => (
-                <option key={n.nombre} value={n.nombre}>
-                  {n.nombre}
-                </option>
-              ))}
-            </select>
-          </Campo>
-          <button className="btn-gold mt-1">Crear {rol === "operador" ? "operador" : "cliente"}</button>
-        </form>
-      </div>
-    </div>
-  );
-}
-
 // Tabla con alto máximo de 600px (el cuerpo se desplaza dentro, el encabezado
 // queda fijo) para que una lista larga de negocios/usuarios no empuje el
 // resto del panel hacia abajo sin límite.
@@ -1022,6 +930,7 @@ function TablaUsuarios({
   onVerHistorial,
   onEditar,
   onAlternarEstatus,
+  onError,
 }: {
   rol: "operador" | "cliente";
   usuarios: Usuario[];
@@ -1029,6 +938,7 @@ function TablaUsuarios({
   onVerHistorial: (rol: "operador" | "cliente", celular: string, alias: string) => void;
   onEditar: (usuario: Usuario) => void;
   onAlternarEstatus: (usuario: Usuario) => void;
+  onError: (texto: string) => void;
 }) {
   return (
     <div className="grid content-start gap-2 md:grid-cols-2 xl:grid-cols-3 max-h-[65dvh] lista-scroll">
@@ -1088,6 +998,7 @@ function TablaUsuarios({
               >
                 {u.estatus === "activo" ? "Desactivar" : "Activar"}
               </button>
+              {u.estatus === "activo" && <BotonMandarAcceso celular={u.celular} onError={onError} className="ml-auto" />}
             </div>
           )}
         </div>

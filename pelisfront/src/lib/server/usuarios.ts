@@ -6,7 +6,9 @@
 import "server-only";
 import { sql } from "@/lib/server/db";
 import { ErrorHttp } from "@/lib/server/auth";
+import { randomBytes } from "node:crypto";
 import { hashearContrasena } from "@/lib/server/seguridad";
+import { crearInvitacion } from "@/lib/server/invitaciones";
 import * as V from "@/lib/server/validar";
 
 // ::float8 es importante: postgres.js devuelve columnas "numeric" como
@@ -15,7 +17,7 @@ import * as V from "@/lib/server/validar";
 // (que espera "number" en sus tipos) se rompería en cosas como
 // `saldo.toLocaleString()` (no existe en strings) o sumas que en realidad
 // concatenan texto ("0" + "150.00" = "0150.00").
-const CAMPOS_USUARIO = sql`celular, alias, rol, saldo::float8, limite_credito::float8, negocio_id, estatus, fecha_registro::text`;
+const CAMPOS_USUARIO = sql`celular, alias, rol, saldo::float8, limite_credito::float8, negocio_id, estatus, pais, fecha_registro::text`;
 
 export async function listarPorRol(rol: "operador" | "cliente") {
   return sql`
@@ -25,21 +27,27 @@ export async function listarPorRol(rol: "operador" | "cliente") {
 
 interface DatosCrearUsuario {
   celular: string;
-  contrasena: string;
+  pais: string;
+  /** Opcional (2026-11-30): sin contraseña, la persona la crea con su link de acceso. */
+  contrasena?: string;
   alias: string;
   negocio_id: string;
   saldo?: number;
   limite_credito?: number;
 }
 
-export async function crearUsuario(datos: DatosCrearUsuario, rolFijo: "operador" | "cliente") {
+/** Crea al usuario y su link de acceso en la misma transacción. Devuelve el usuario y el token (solo esta vez). */
+export async function crearUsuario(datos: DatosCrearUsuario, rolFijo: "operador" | "cliente", autor: string) {
   // Cada campo solo acepta su tipo de dato (lib/server/validar.ts).
   const celular = V.celular(datos.celular);
-  const contrasena = V.contrasenaNueva(datos.contrasena);
+  const pais = V.pais(datos.pais);
+  // Sin contraseña: una aleatoria que nadie conoce; la persona pone la suya con el link.
+  const contrasena = datos.contrasena ? V.contrasenaNueva(datos.contrasena) : randomBytes(24).toString("base64url");
   const alias = V.texto(datos.alias, "El alias", { max: V.LIMITES.alias });
   if (!datos.negocio_id) throw new ErrorHttp(400, "Selecciona un negocio.");
   const negocioId = V.texto(datos.negocio_id, "El negocio", { max: V.LIMITES.nombreNegocio });
-  const saldo = rolFijo === "cliente" ? V.dinero(datos.saldo ?? 0, "El saldo", -V.LIMITES.dineroMax, V.LIMITES.dineroMax) : 0;
+  // Cliente: saldo inicial obligatorio ($20,000 por defecto, máximo $1,000,000).
+  const saldo = rolFijo === "cliente" ? V.dinero(datos.saldo ?? V.LIMITES.saldoInicial, "El saldo inicial", 1, V.LIMITES.saldoInicialMax) : 0;
   const limiteCredito = rolFijo === "cliente" ? V.dinero(datos.limite_credito ?? 0, "El límite de crédito", 0, V.LIMITES.dineroMax) : 0;
 
   return sql.begin(async (tx) => {
@@ -61,11 +69,18 @@ export async function crearUsuario(datos: DatosCrearUsuario, rolFijo: "operador"
     }
 
     const [fila] = await tx`
-      insert into usuarios (celular, contrasena_hash, rol, alias, saldo, limite_credito, negocio_id, estatus)
-      values (${celular}, ${await hashearContrasena(contrasena)}, ${rolFijo}, ${alias}, ${saldo}, ${limiteCredito}, ${negocioId}, 'activo')
+      insert into usuarios (celular, contrasena_hash, rol, alias, saldo, limite_credito, negocio_id, estatus, pais)
+      values (${celular}, ${await hashearContrasena(contrasena)}, ${rolFijo}, ${alias}, ${saldo}, ${limiteCredito}, ${negocioId}, 'activo', ${pais})
       returning ${CAMPOS_USUARIO}
     `;
-    return fila;
+    if (saldo !== 0) {
+      await tx`
+        insert into movimientos (cliente_celular, tipo, evento, monto, saldo_antes, saldo_despues, operador_celular)
+        values (${celular}, 'saldo inicial', '', ${saldo}, 0, ${saldo}, ${autor})
+      `;
+    }
+    const token = await crearInvitacion(tx, celular, autor, "acceso");
+    return { usuario: fila as { celular: string; pais: string; alias: string } & Record<string, unknown>, token };
   });
 }
 

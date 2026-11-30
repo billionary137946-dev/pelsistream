@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, ErrorApi } from "@/shared/lib/api";
 import { fechaHora } from "@/shared/lib/formato";
 import { Modal, EncabezadoModal } from "@/shared/ui/Modal";
+import { BotonMandarAcceso } from "@/shared/ui/BotonMandarAcceso";
 
 interface Solicitud {
   celular: string;
@@ -99,10 +100,13 @@ export function SolicitudesContrasena({ onError }: Readonly<{ onError: (texto: s
                   <button
                     onClick={() => darTemporal(s)}
                     disabled={ocupado === s.celular}
-                    className="text-xs font-extrabold bg-gold text-navy rounded-lg px-3 py-2 active:scale-95 disabled:opacity-50"
+                    className="text-xs font-bold text-white/60 border border-border rounded-lg px-3 py-2 hover:text-white disabled:opacity-50"
+                    title="Respaldo: contraseña temporal que la app obliga a cambiar al entrar"
                   >
-                    Dar temporal
+                    Temporal
                   </button>
+                  {/* Recomendado: link de un uso para que cree su contraseña (no viaja ninguna contraseña). */}
+                  <BotonMandarAcceso celular={s.celular} tipo="recuperar" onError={onError} />
                 </div>
               </li>
             ))}

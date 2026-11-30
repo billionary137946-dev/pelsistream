@@ -36,6 +36,13 @@ export function celular(valor: unknown): string {
   return digitos;
 }
 
+/** País del celular: solo México (52) y EE. UU./Canadá (1). Es para mandar WhatsApp; el login usa los 10 dígitos. */
+export function pais(valor: unknown): "52" | "1" {
+  const v = String(valor ?? "").replace(/\D/g, "");
+  if (v !== "52" && v !== "1") throw new ErrorHttp(400, "Selecciona el país del celular.");
+  return v;
+}
+
 /** Contraseña nueva: 8 a 72 caracteres, con 1 mayúscula y 1 símbolo (shared/lib/contrasena.ts). (Para iniciar sesión NO se usa: ahí cualquier texto se compara.) */
 export function contrasenaNueva(valor: unknown): string {
   if (typeof valor !== "string") throw new ErrorHttp(400, "La contraseña es obligatoria.");

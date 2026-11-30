@@ -16,6 +16,9 @@ export const LIMITES = {
   apuestaMin: 500,
   apuestaMax: 1_000_000,
   dineroMax: 100_000_000,
+  saldoInicial: 20_000, // al dar de alta un cliente (decisión del dueño, 2026-11-30)
+  saldoInicialAviso: 100_000, // arriba de esto la pantalla pide confirmar
+  saldoInicialMax: 1_000_000,
   maxOperadores: 10, // por negocio (decisión del dueño, 2026-11-16)
   corretajeMin: 10, // % mínimo que se queda la casa (decisión del dueño, 2026-11-16)
   corretajeMax: 100,

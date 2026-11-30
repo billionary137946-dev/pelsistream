@@ -1319,6 +1319,7 @@ export default function PanelOperador() {
             clientes={clientes}
             apuestas={historial}
             onEditarApuesta={(a) => setApuestaAEditar(a)}
+            onError={(texto) => setMensaje({ tipo: "error", texto })}
             onActualizar={() => {
               void cargarClientes();
               void cargarHistorial(true);

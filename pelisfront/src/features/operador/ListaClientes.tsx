@@ -9,6 +9,7 @@
 import { useMemo, useState } from "react";
 import { pesos } from "@/shared/lib/formato";
 import { limpiarTexto, LIMITES } from "@/shared/lib/inputs";
+import { BotonMandarAcceso } from "@/shared/ui/BotonMandarAcceso";
 
 export interface ClienteConMontos {
   celular: string;
@@ -42,11 +43,13 @@ export function ListaClientes({
   apuestas,
   onEditarApuesta,
   onActualizar,
+  onError,
 }: Readonly<{
   clientes: ClienteConMontos[];
   apuestas: ApuestaCliente[];
   onEditarApuesta: (apuesta: ApuestaCliente) => void;
   onActualizar: () => void;
+  onError: (texto: string) => void;
 }>) {
   const [busqueda, setBusqueda] = useState("");
   const [orden, setOrden] = useState<Orden>("nombre");
@@ -190,6 +193,7 @@ export function ListaClientes({
             onEditarApuesta(a);
           }}
           onCerrar={() => setClienteAbierto(null)}
+          onError={onError}
         />
       )}
     </section>
@@ -203,11 +207,13 @@ function ModalApuestasCliente({
   apuestas,
   onEditar,
   onCerrar,
+  onError,
 }: Readonly<{
   cliente: ClienteConMontos;
   apuestas: ApuestaCliente[];
   onEditar: (apuesta: ApuestaCliente) => void;
   onCerrar: () => void;
+  onError: (texto: string) => void;
 }>) {
   const juego = cliente.en_juego ?? 0;
   const disponible = cliente.saldo + cliente.limite_credito;
@@ -226,6 +232,8 @@ function ModalApuestasCliente({
                 {cliente.celular} · {apuestas.length} {apuestas.length === 1 ? "jugada" : "jugadas"} ·{" "}
                 {pesos(total)}
               </p>
+              {/* El operador puede mandar o reenviar el link de acceso de sus clientes (no crearlos). */}
+              <BotonMandarAcceso celular={cliente.celular} onError={onError} className="mt-2" />
             </div>
             <button
               type="button"
